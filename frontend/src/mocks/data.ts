@@ -71,7 +71,7 @@ export const leaves: LeaveRequest[] = [
 ]
 export const components: PayComponent[] = [
   { id: uuid(601), name: 'Gaji pokok', kind: 'pendapatan', taxable: true, recurring: true },
-  { id: uuid(602), name: 'PPh 21', kind: 'potongan', taxable: false, recurring: true },
+  { id: uuid(602), name: 'PPh 21', kind: 'potongan', taxable: false, recurring: true, system: true },
 ]
 export const payroll: PayrollRun[] = [
   { id: uuid(611), period: '2026-12', status: 'draf', employee_count: 25, total_gross: 0, total_net: 0, total_pph21: 0, total_bpjs_company: 0, total_bpjs_employee: 0, anomalies_count: 1, created_at: stamp, locked_at: null },

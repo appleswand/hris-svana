@@ -1,6 +1,6 @@
 import {directory,employeeEntity} from '../mocks/enterprise-directory'
 import { contracts, employees, positions, units } from '../mocks/data'
-import type { Employee } from '../types'
+import type { Employee, ID, List, Money, OrgUnit, Position } from '../types'
 import { endpoint, list, params } from './client'
 
 export interface EmployeeFilters {
@@ -9,7 +9,10 @@ export interface EmployeeFilters {
 
 export type EmployeeInput = Pick<Employee, 'employee_no' | 'full_name' | 'email' | 'phone_wa' |
   'gender' | 'birth_date' | 'join_date' | 'status' | 'employment_type' |
-  'org_unit_id' | 'position_id' | 'work_location_id' | 'ptkp_status'>
+  'org_unit_id' | 'position_id' | 'work_location_id' | 'ptkp_status'> & {
+  // Diterima POST/PATCH /employees (KONTRAK_FASE_1). Kosong = tidak diubah.
+  nik?: string; npwp?: string; bank_name?: string; bank_account?: string; manager_id?: ID;
+}
 
 export function getEmployees(filters: EmployeeFilters = {}) {
   return endpoint(`/employees${params({ ...filters })}`, () => list(directory().filter((employee) =>
@@ -62,4 +65,31 @@ export async function updateProfilePhoto(id: string, photo: File) {
     employee.photo_url = URL.createObjectURL(photo)
     return { ...employee }
   }, 'POST', body)
+}
+
+export function createUnit(body: { name: string; parent_id?: ID | null }) {
+  return endpoint<OrgUnit>('/org-units', () => {
+    const unit: OrgUnit = { id: crypto.randomUUID(), name: body.name, parent_id: body.parent_id ?? null, head_employee_id: null }
+    units.push(unit)
+    return unit
+  }, 'POST', body)
+}
+
+export function createPosition(body: { name: string; org_unit_id: ID; grade?: string }) {
+  return endpoint<Position>('/positions', () => {
+    const position: Position = { id: crypto.randomUUID(), name: body.name, org_unit_id: body.org_unit_id, grade: body.grade || null }
+    positions.push(position)
+    return position
+  }, 'POST', body)
+}
+
+/** Gaji pokok, tunjangan, dan potongan tetap per karyawan. Tanpa ini payroll menghasilkan Rp0. */
+export interface PayItem { component_id: ID; name: string; kind: 'pendapatan' | 'potongan'; amount: Money }
+const payItems: Record<ID, PayItem[]> = {}
+export const getPayItems = (id: ID) => endpoint<List<PayItem>>(`/employees/${id}/pay-items`, () => list(payItems[id] ?? []))
+export function savePayItems(id: ID, items: { component_id: ID; amount: Money }[]) {
+  return endpoint<{ saved: number }>(`/employees/${id}/pay-items`, () => {
+    payItems[id] = items.filter((item) => item.amount > 0).map((item) => ({ ...item, name: '', kind: 'pendapatan' as const }))
+    return { saved: items.length }
+  }, 'PUT', { items })
 }

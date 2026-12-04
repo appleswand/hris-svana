@@ -2,7 +2,7 @@ import { translate } from '../i18n'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { getContracts, getEmployee, getEmployees, getPositions, getUnits, updateProfilePhoto } from '../api/employees'
+import { createPosition, createUnit, getContracts, getEmployee, getEmployees, getPositions, getUnits, updateProfilePhoto } from '../api/employees'
 import { getHolidays, saveCompany } from '../api/company'
 import { getLeaveTypes } from '../api/leave'
 import { useSession } from '../components/session'
@@ -16,6 +16,7 @@ export function Organization() {
   const [unit, setUnit] = useState('')
   const members = useQuery({ queryKey: ['org-members', unit], queryFn: () => getEmployees({ org_unit_id: unit }), enabled: !!unit })
   return <><Heading title={translate("Struktur organisasi")} description={translate("Unit, jabatan, dan anggota tim.")} />
+    <StructureForms />
     <section className="panel section"><Data query={units}>{({ data }) => <Data query={positions}>{({ data: roles }) => {
       function tree(parent: string | null, seen: string[] = []) {
         return <ul className="org-tree">{data.filter((item) => item.parent_id === parent && !seen.includes(item.id)).map((item) =>
@@ -94,4 +95,42 @@ export function Profile({ logout }: { logout: () => void }) {
     {id && <section className="panel section"><h2>{translate("Kontrak")}</h2><Data query={contracts}>{({ data }) => <Table headings={[translate("Jenis"),translate("Mulai"),translate("Berakhir")]} rows={data.map((item) => ({ id: item.id, cells: [item.type, date(item.start_date), date(item.end_date)] }))} />}</Data></section>}
     <Link className="button full" to="/app/privasi">{translate("Pusat privasi")}</Link><button className="full" onClick={logout}>{translate("Keluar")}</button>
   </>
+}
+
+/** Tambah unit kerja dan jabatan. Wajib ada sebelum karyawan pertama bisa ditambahkan. */
+function StructureForms() {
+  const me = useSession()
+  const client = useQueryClient()
+  const units = useQuery({ queryKey: ['units'], queryFn: getUnits })
+  const done = () => Promise.all([client.invalidateQueries({ queryKey: ['units'] }), client.invalidateQueries({ queryKey: ['positions'] })])
+  const unit = useMutation({ mutationFn: createUnit, onSuccess: done })
+  const position = useMutation({ mutationFn: createPosition, onSuccess: done })
+  if (me.role !== 'admin_hr') return null
+  const unitList = units.data?.data ?? []
+  return <section className="panel section"><h2>{translate("Tambah unit dan jabatan")}</h2>
+    {!unitList.length && <p>{translate("Mulai dari sini: buat minimal satu unit kerja dan satu jabatan, lalu tambahkan lokasi kerja. Setelah itu karyawan bisa ditambahkan.")}</p>}
+    <form className="form-grid" onSubmit={(e) => {
+      e.preventDefault()
+      const form = e.currentTarget
+      const data = new FormData(form)
+      unit.mutate({ name: String(data.get('name')), parent_id: String(data.get('parent_id') ?? '') || null }, { onSuccess: () => form.reset() })
+    }}>
+      <Field label={translate("Nama unit kerja")} field="name" error={unit.error}><input name="name" required placeholder={translate("Contoh: Keuangan")} /></Field>
+      <Field label={translate("Di bawah unit")}><select name="parent_id" defaultValue=""><option value="">{translate("— Unit teratas —")}</option>{unitList.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
+      {unit.error && <Failure error={unit.error} />}
+      <div className="actions"><button className="primary" disabled={unit.isPending}>{translate("Tambah unit")}</button></div>
+    </form>
+    {!!unitList.length && <form className="form-grid" onSubmit={(e) => {
+      e.preventDefault()
+      const form = e.currentTarget
+      const data = new FormData(form)
+      position.mutate({ name: String(data.get('name')), org_unit_id: String(data.get('org_unit_id')), grade: String(data.get('grade') ?? '') || undefined }, { onSuccess: () => form.reset() })
+    }}>
+      <Field label={translate("Nama jabatan")} field="name" error={position.error}><input name="name" required placeholder={translate("Contoh: Staf Keuangan")} /></Field>
+      <Field label={translate("Unit kerja")} field="org_unit_id" error={position.error}><select name="org_unit_id" required>{unitList.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
+      <Field label={translate("Golongan (opsional)")} field="grade" error={position.error}><input name="grade" /></Field>
+      {position.error && <Failure error={position.error} />}
+      <div className="actions"><button className="primary" disabled={position.isPending}>{translate("Tambah jabatan")}</button></div>
+    </form>}
+  </section>
 }
