@@ -51,7 +51,7 @@ say "6/8 Membuat tabel database"
 
 say "7/8 Memasang mesin dan kunci rahasia"
 "$W" deploy | tee .deploy.log
-URL=$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' .deploy.log | head -1 || true)
+URL=$(grep -Eo 'https://hris-svana-api\.[A-Za-z0-9.-]+\.workers\.dev' .deploy.log | head -1 || true)
 rm -f .deploy.log
 if [ -z "$URL" ]; then read -r -p "Tempel alamat workers.dev yang muncul di atas: " URL; fi
 EXISTING=$("$W" secret list 2>/dev/null || true)
