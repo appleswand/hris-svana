@@ -46,7 +46,7 @@ export const processPayroll = (id: string, action: 'calculate' | 'lock' | 'send-
     return run
   }, 'POST')
 
-export const getRunPayslips = (id: string) => endpoint(`/payroll-runs/${id}/payslips`, () => list(payslips.filter((item) => item.run_id === id)))
+export const getRunPayslips = (id: string,page=1) => endpoint(`/payroll-runs/${id}/payslips`+params({page,per_page:50}), () => list(payslips.filter((item) => item.run_id === id),page,50))
 export const getMyPayslips = (employeeId: string, period?: string) =>
   endpoint(`/payslips/me${params({ period })}`, () => list(payslips.filter((item) => item.employee_id === employeeId && (!period || item.period === period) && payroll.some((run) => run.id === item.run_id && (run.status === 'dibayar' || run.status === 'dikunci')))))
 export const getPayslip = (id: string) => endpoint(`/payslips/${id}`, () => {

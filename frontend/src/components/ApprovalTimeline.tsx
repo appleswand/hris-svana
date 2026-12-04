@@ -1,3 +1,4 @@
+import { translate } from '../i18n'
 import { Badge } from './ui'
 import type { ApprovalStep } from '../types/draft'
 
@@ -22,7 +23,7 @@ export function ApprovalTimeline({
   names?: Record<string, string>
 }) {
   return (
-    <ol className="approval-line" aria-label="Tahapan persetujuan">
+    <ol className="approval-line" aria-label={translate("Tahapan persetujuan")}>
       {steps
         ? steps.map((step) => (
             <li key={step.order}>
@@ -33,8 +34,7 @@ export function ApprovalTimeline({
                 <span>{names[step.approver_ref ?? step.approver_kind]}</span>
               )}
               {step.condition && (
-                <small>
-                  Jika {step.condition.field} {step.condition.op}{' '}
+                <small> {translate("Jika")} {step.condition.field} {step.condition.op}{' '}
                   {step.condition.value.toLocaleString('id-ID')}
                 </small>
               )}
@@ -42,7 +42,7 @@ export function ApprovalTimeline({
           ))
         : tasks.map((task) => (
             <li key={task.id}>
-              <strong>Langkah {task.step_order}</strong>
+              <strong>{translate("Langkah")} {task.step_order}</strong>
               <Badge value={task.status} />
             </li>
           ))}

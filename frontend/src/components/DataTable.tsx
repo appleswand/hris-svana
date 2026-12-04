@@ -1,3 +1,4 @@
+import { translate } from '../i18n'
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronUp, Download } from 'lucide-react'
 import { Empty, Field, exportCsv } from './ui'
@@ -35,26 +36,26 @@ export function DataTable<T extends { id: string }>({ columns, rows, empty, acti
   const spacer=(count:number)=>count>0&&<tr aria-hidden="true"><td colSpan={visible.length} style={{height:count*56,padding:0,border:0}}/></tr>
   return <>
     <div className="filters">
-      <Field label="Filter tabel"><input value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1) }} /></Field>
-      <details className="popup"><summary className="button">Pilih kolom</summary><div className="popover panel section">
+      <Field label={translate("Filter tabel")}><input value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1) }} /></Field>
+      <details className="popup"><summary className="button">{translate("Pilih kolom")}</summary><div className="popover panel section">
         {columns.map(({ title }) => <label className="check" key={title}><input type="checkbox" checked={!hidden.includes(title)} disabled={!hidden.includes(title) && visible.length === 1}
-          onChange={() => setHidden(hidden.includes(title) ? hidden.filter((item) => item !== title) : [...hidden, title])} />{title}</label>)}
+          onChange={() => setHidden(hidden.includes(title) ? hidden.filter((item) => item !== title) : [...hidden, title])} />{translate(title)}</label>)}
       </div></details>
       <button disabled={!displayed.length} onClick={() => {
         const csvColumns = visible.filter((column) => column.csv !== false)
         exportCsv(csvColumns.map((column) => column.title), displayed.map((row) => csvColumns.map((column) => String(column.value(row)))), name)
-      }}><Download size={16} /> Ekspor CSV</button>
+      }}><Download size={16} /> {translate("Ekspor CSV")}</button>
     </div>
-    {!displayed.length ? <Empty title={empty} action={action} /> : <div className="table-wrap" style={serverPage?{maxHeight:448,overflow:"auto"}:undefined} onScroll={serverPage?e=>setScroll(e.currentTarget.scrollTop):undefined} tabIndex={0} role="region" aria-label="Tabel data">
+    {!displayed.length ? <Empty title={empty} action={action} /> : <div className="table-wrap" style={serverPage?{maxHeight:448,overflow:"auto"}:undefined} onScroll={serverPage?e=>setScroll(e.currentTarget.scrollTop):undefined} tabIndex={0} role="region" aria-label={translate("Tabel data")}>
       <table><thead><tr>{visible.map(({ title, numeric }) => <th key={title} scope="col" className={numeric ? 'numeric' : undefined}
         aria-sort={sort?.title === title ? sort.order === 1 ? 'ascending' : 'descending' : undefined}>
         <button className="table-sort" onClick={() => setSort({ title, order: sort?.title === title && sort.order === 1 ? -1 : 1 })}>
-          {title}{sort?.title === title && (sort.order === 1 ? <ChevronUp size={15} /> : <ChevronDown size={15} />)}
+          {translate(title)}{sort?.title === title && (sort.order === 1 ? <ChevronUp size={15} /> : <ChevronDown size={15} />)}
         </button>
       </th>)}</tr></thead><tbody>{spacer(start)}{windowRows.map((row) => <tr key={row.id} style={serverPage?{height:56}:undefined}>{visible.map((column) => <td key={column.title} className={column.numeric ? 'numeric' : undefined}>
         {column.render ? column.render(row) : column.value(row)}
       </td>)}</tr>)}{spacer(displayed.length-start-windowRows.length)}</tbody></table>
     </div>}
-    {pages > 1 && <div className="pagination"><button disabled={current <= 1} onClick={() => setPage(current - 1)}>Sebelumnya</button><span>Halaman {current} dari {pages}</span><button disabled={current >= pages} onClick={() => setPage(current + 1)}>Selanjutnya</button></div>}
+    {pages > 1 && <div className="pagination"><button disabled={current <= 1} onClick={() => setPage(current - 1)}>{translate("Sebelumnya")}</button><span>{translate("Halaman")} {current} {translate("dari")} {pages}</span><button disabled={current >= pages} onClick={() => setPage(current + 1)}>{translate("Selanjutnya")}</button></div>}
   </>
 }

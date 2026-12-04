@@ -1,3 +1,4 @@
+import { translate } from '../../i18n'
 import { createOffer, sendOffer } from '../../api/recruitment'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -26,10 +27,8 @@ export function Careers() {
     <main className="career">
       <header className="section">
         <Link className="brand" to="/karier">
-          <img src="/icon-192.png" alt="" />
-          SVANA
-        </Link>
-        <Heading title="Karier di Svana" description="Yayasan Sava Vana Nawa" />
+          <img src="/icon-192.png" alt="" /> {translate("SVANA")} </Link>
+        <Heading title={translate("Karier di Svana")} description={translate("Yayasan Sava Vana Nawa")} />
       </header>
       <Rows kind="jobs" scope="public">
         {(jobs) => {
@@ -41,9 +40,7 @@ export function Careers() {
                   <Badge value={item.employment_type} />
                   <h2>{item.title}</h2>
                   <p>{item.description}</p>
-                  <Link className="arrow-link" to={'/karier/' + item.id}>
-                    Lihat lowongan
-                  </Link>
+                  <Link className="arrow-link" to={'/karier/' + item.id}> {translate("Lihat lowongan")} </Link>
                 </article>
               ))
             ) : (
@@ -54,7 +51,7 @@ export function Careers() {
           return (
             <>
               <article className="panel section">
-                <Link to="/karier">Kembali ke lowongan</Link>
+                <Link to="/karier">{translate("Kembali ke lowongan")}</Link>
                 <h2>{job.title}</h2>
                 <p>{job.description}</p>
                 <Badge value={job.employment_type} />
@@ -68,24 +65,20 @@ export function Careers() {
                       'Saya ingin melamar sebagai ' + job.title + ' di ' + window.location.href,
                     )
                   }
-                >
-                  Lamar via WhatsApp
-                </a>
+                > {translate("Lamar via WhatsApp")} </a>
               </article>
               {sent === job.id ? (
-                <p className="panel section" role="status">
-                  Lamaran Anda sudah diterima.
-                </p>
+                <p className="panel section" role="status"> {translate("Lamaran Anda sudah diterima.")} </p>
               ) : (
                 <Form
-                  title="Lamar posisi ini"
+                  title={translate("Lamar posisi ini")}
                   inputs={[
                     { key: 'full_name', label: 'Nama lengkap' },
                     { key: 'email', label: 'Email', type: 'email' },
                     { key: 'phone_wa', label: 'Nomor WhatsApp', type: 'tel' },
                     { key: 'cv', label: 'CV (PDF)', type: 'file', accept: 'application/pdf' },
                   ]}
-                  label="Kirim lamaran"
+                  label={translate("Kirim lamaran")}
                   submit={(form) => applyJob(job.id, form)}
                   after={() => setSent(job.id)}
                 />
@@ -107,7 +100,7 @@ function JobEditor({ job, close }: { job?: JobPosting; close: () => void }) {
         <Data query={locations}>
           {(sites) => (
             <Form
-              title="Editor lowongan"
+              title={translate("Editor lowongan")}
               inputs={[
                 { key: 'title', label: 'Judul lowongan', value: job?.title },
                 { key: 'description', label: 'Deskripsi', type: 'textarea', value: job?.description },
@@ -183,10 +176,8 @@ function CandidateDetail({ application }: { application: Application }) {
                 {c.phone_wa} · {c.source}
               </p>
               <iframe sandbox="" title={'CV ' + c.full_name} src={c.cv_url} className="doc-view" />
-              <a href={c.cv_url} download>
-                Unduh CV
-              </a>
-              <h3>Penilaian AI</h3><Badge value="Saran AI"/>
+              <a href={c.cv_url} download> {translate("Unduh CV")} </a>
+              <h3>{translate("Penilaian AI")}</h3><Badge value="Saran AI"/>
               <p>{application.ai_score ?? 'Skor belum tersedia'}</p>
               {application.ai_reasons.map((reason) => (
                 <p key={reason}>{reason}</p>
@@ -198,7 +189,7 @@ function CandidateDetail({ application }: { application: Application }) {
               />
             </section>
             <Form
-              title="Catatan kandidat"
+              title={translate("Catatan kandidat")}
               inputs={[{ key: 'text', label: 'Catatan HR', type: 'textarea' }]}
               submit={(f) =>
                 saveRow('notes', {
@@ -222,7 +213,7 @@ function CandidateDetail({ application }: { application: Application }) {
             <People>
               {(people) => (
                 <Form
-                  title="Jadwalkan interview"
+                  title={translate("Jadwalkan interview")}
                   inputs={[
                     { key: 'scheduled_at', label: 'Tanggal dan jam (WIB)', type: 'datetime-local' },
                     {
@@ -251,17 +242,15 @@ function CandidateDetail({ application }: { application: Application }) {
                 interviews
                   .filter((r) => r.application_id === application.id)
                   .map((r) => (
-                    <p key={r.id} className="panel section">
-                      Interview {r.mode} ·{' '}
-                      {new Date(r.scheduled_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB
-                    </p>
+                    <p key={r.id} className="panel section"> {translate("Interview")} {r.mode} ·{' '}
+                      {new Date(r.scheduled_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} {translate("WIB")} </p>
                   ))
               }
             </Rows>
             <Rows kind="templates">
               {(templates) => (
                 <Form
-                  title="Buat surat penawaran"
+                  title={translate("Buat surat penawaran")}
                   inputs={[
                     {
                       key: 'template',
@@ -291,13 +280,11 @@ function CandidateDetail({ application }: { application: Application }) {
                   .filter((o) => o.application_id === application.id)
                   .map((o) => (
                     <article className="panel section" key={o.id}>
-                      <h3>Surat penawaran</h3>
+                      <h3>{translate("Surat penawaran")}</h3>
                       <p>
                         {rupiah(o.salary)} · {o.start_date}
                       </p>
-                      <a href={o.document_url} target="_blank" rel="noreferrer">
-                        Pratinjau surat
-                      </a>
+                      <a href={o.document_url} target="_blank" rel="noreferrer"> {translate("Pratinjau surat")} </a>
                       <Badge value={o.sign_status} />
                       <Rows kind="tasks">
                         {(tasks) => {
@@ -305,11 +292,9 @@ function CandidateDetail({ application }: { application: Application }) {
                           return (
                             <>
                               <ApprovalTimeline tasks={approvals} />
-                              <Link className="arrow-link" to="/admin/persetujuan">
-                                Buka kotak masuk persetujuan
-                              </Link>
+                              <Link className="arrow-link" to="/admin/persetujuan"> {translate("Buka kotak masuk persetujuan")} </Link>
                               <Action
-                                label="Kirim untuk tanda tangan"
+                                label={translate("Kirim untuk tanda tangan")}
                                 disabled={
                                   o.sign_status !== 'belum' || approvals.some((t) => t.status !== 'disetujui')
                                 }
@@ -348,16 +333,12 @@ export function Recruitment() {
   return (
     <>
       <Heading
-        title="Rekrutmen"
+        title={translate("Rekrutmen")}
         action={
-          <button className="primary" onClick={() => setEditing('new')}>
-            Buat lowongan
-          </button>
+          <button className="primary" onClick={() => setEditing('new')}> {translate("Buat lowongan")} </button>
         }
       />
-      <Link className="arrow-link" to="/karier">
-        Buka halaman karier
-      </Link>
+      <Link className="arrow-link" to="/karier"> {translate("Buka halaman karier")} </Link>
       {editing && (
         <JobEditor
           key={editing === 'new' ? 'new' : editing.id}
@@ -372,22 +353,20 @@ export function Recruitment() {
             <>
               <section className="panel section">
                 <Table
-                  headings={['Lowongan', 'Status', 'Tindakan']}
+                  headings={[translate("Lowongan"), translate("Status"), translate("Tindakan")]}
                   rows={jobs.map((r) => ({
                     id: r.id,
                     cells: [
                       r.title,
                       <Badge value={r.status} />,
                       <div className="actions">
-                        <button onClick={() => setEditing(r)}>Ubah</button>
+                        <button onClick={() => setEditing(r)}>{translate("Ubah")}</button>
                         <button
                           onClick={() => {
                             setJob(r.id)
                             setSelected('')
                           }}
-                        >
-                          Lihat pipeline
-                        </button>
+                        > {translate("Lihat pipeline")} </button>
                       </div>,
                     ],
                   }))}
@@ -403,7 +382,7 @@ export function Recruitment() {
                         return (
                           <>
                             <section className="panel section">
-                              <h2>Pipeline · {active.title}</h2>
+                              <h2>{translate("Pipeline ·")} {active.title}</h2>
                               {error && <p role="alert">{error}</p>}
                               <div className="kanban">
                                 {stages.map((stage) => (
@@ -431,7 +410,7 @@ export function Recruitment() {
                                             {candidates.find((c) => c.id === a.candidate_id)?.full_name ??
                                               'Kandidat'}
                                           </button>
-                                          <Field label="Pindah tahap">
+                                          <Field label={translate("Pindah tahap")}>
                                             <select
                                               value={a.stage}
                                               onChange={(e) =>

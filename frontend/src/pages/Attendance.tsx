@@ -1,3 +1,6 @@
+import {ResultPages} from '../components/Pagination'
+import {useScopedPage} from '../components/use-scoped-page'
+import { translate } from '../i18n'
 import { ApprovalTimeline } from '../components/ApprovalTimeline'
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -31,8 +34,9 @@ export function Attendance({ employeeView = false }: { employeeView?: boolean })
   const [distance, setDistance] = useState<number>()
   const form = useRef<HTMLFormElement>(null)
   const employee_id = employeeView ? me.employee_id ?? '' : filterPerson || undefined
-  const query = useQuery({ queryKey: ['attendance', employee_id, from, to, status],
-    queryFn: () => getAttendance({ from, to, status, employee_id }), enabled: !employeeView || !!employee_id })
+  const [listPage,setListPage]=useScopedPage(employee_id,from,to,status)
+  const query = useQuery({ queryKey: ['attendance', employee_id, from, to, status,listPage],
+    queryFn: () => getAttendance({ from, to, status, employee_id,page:listPage,per_page:50 }), enabled: !employeeView || !!employee_id })
   const people = useQuery({ queryKey: ['employees'], queryFn: () => getEmployees(), enabled: !employeeView })
   const profile = useQuery({ queryKey: ['employee', employee_id], queryFn: () => getEmployee(employee_id!), enabled: employeeView && !!employee_id })
   const locations = useQuery({ queryKey: ['locations'], queryFn: getLocations, enabled: !!coords })
@@ -111,34 +115,34 @@ export function Attendance({ employeeView = false }: { employeeView?: boolean })
   const recordedPosition = record?.check_in_lat != null && record.check_in_lng != null
     ? { id: record.id, name: 'Titik absen', address: '', lat: record.check_in_lat, lng: record.check_in_lng, radius_m: 8 } : undefined
   return <>
-    <Heading title="Kehadiran" description={employeeView ? 'Catat jam masuk dan jam pulang Anda.' : 'Pantau absensi dan tinjau pengajuan koreksi.'} />
+    <Heading title={translate("Kehadiran")} description={employeeView ? 'Catat jam masuk dan jam pulang Anda.' : 'Pantau absensi dan tinjau pengajuan koreksi.'} />
     {employeeView && employee_id && <section className="panel section">
-      <h2>Absensi hari ini</h2>
-      <dl className="summary mobile-times"><div><dt>Jam masuk</dt><dd>{time(current?.check_in_at)}</dd></div><div><dt>Jam pulang</dt><dd>{time(current?.check_out_at)}</dd></div></dl>
-      {!pending && !current?.check_in_at && !showCheckIn && <button className="primary full" onClick={locate}><LogIn size={18} /> Catat jam masuk</button>}
-      {pending && <div className="stack"><p className="badge amber" role="status">Menunggu sinyal</p>
-        <div className="actions"><button onClick={() => retrySync.mutate()} disabled={retrySync.isPending}>Kirim ulang</button><button onClick={() => discard.mutate(pending.id)}>Hapus antrean</button></div>
+      <h2>{translate("Absensi hari ini")}</h2>
+      <dl className="summary mobile-times"><div><dt>{translate("Jam masuk")}</dt><dd>{time(current?.check_in_at)}</dd></div><div><dt>{translate("Jam pulang")}</dt><dd>{time(current?.check_out_at)}</dd></div></dl>
+      {!pending && !current?.check_in_at && !showCheckIn && <button className="primary full" onClick={locate}><LogIn size={18} /> {translate("Catat jam masuk")}</button>}
+      {pending && <div className="stack"><p className="badge amber" role="status">{translate("Menunggu sinyal")}</p>
+        <div className="actions"><button onClick={() => retrySync.mutate()} disabled={retrySync.isPending}>{translate("Kirim ulang")}</button><button onClick={() => discard.mutate(pending.id)}>{translate("Hapus antrean")}</button></div>
       </div>}
       {retrySync.error && <Failure error={retrySync.error} />}
       {gpsError && <Failure error={gpsError} retry={locate} />}
-      {locating && <p role="status">Mencari lokasi Anda…</p>}
-      {coords && <><p>Lokasi Anda tercatat. Radius kerja dan hasil pemeriksaan ditetapkan oleh API.</p>
+      {locating && <p role="status">{translate("Mencari lokasi Anda…")}</p>}
+      {coords && <><p>{translate("Lokasi Anda tercatat. Radius kerja dan hasil pemeriksaan ditetapkan oleh API.")}</p>
         <AttendanceMap points={position} office={office} />
-        {office && <p>{office.name} · Radius {office.radius_m} m</p>}
+        {office && <p>{office.name} {translate("· Radius")} {office.radius_m} m</p>}
         {office && distance !== undefined && <p className={`badge ${distance <= office.radius_m ? 'green' : 'amber'}`}>{distance <= office.radius_m ? 'Perkiraan di dalam radius' : 'Perkiraan di luar radius'}</p>}
       </>}
       {showCheckIn && coords && <form ref={form} className="stack" onSubmit={(e) => { e.preventDefault(); punch.mutate('in') }}>
-        <Field label="Foto wajah"><input type="file" name="selfie" accept="image/*" capture="user" required /></Field>
+        <Field label={translate("Foto wajah")}><input type="file" name="selfie" accept="image/*" capture="user" required /></Field>
         <button className="primary" disabled={punch.isPending}><Camera size={18} /> {punch.isPending ? 'Mengirim…' : 'Kirim foto dan lokasi'}</button>
       </form>}
-      {!pending && current?.check_in_at && !current.check_out_at && <button className="primary full" disabled={punch.isPending} onClick={() => punch.mutate('out')}><LogOut size={18} /> Catat jam pulang</button>}
+      {!pending && current?.check_in_at && !current.check_out_at && <button className="primary full" disabled={punch.isPending} onClick={() => punch.mutate('out')}><LogOut size={18} /> {translate("Catat jam pulang")}</button>}
       {punch.data && <p role="status">{punch.data.in_geofence === false ? 'Lokasi Anda berada di luar radius kerja.' : punch.data.face_match === 'gagal' ? 'Verifikasi wajah gagal.' : 'Kehadiran berhasil dicatat.'}</p>}
       {punch.error && <Failure error={punch.error} retry={() => punch.mutate(current?.check_in_at ? 'out' : 'in')} />}
     </section>}
     <section className="panel section">
-      <h2>Riwayat kehadiran</h2>
+      <h2>{translate("Riwayat kehadiran")}</h2>
       <div className="filters">
-        <Field label="Bulan"><input type="month" value={month} onChange={(e) => {
+        <Field label={translate("Bulan")}><input type="month" value={month} onChange={(e) => {
           const value = e.target.value
           setMonth(value)
           setFrom(value ? `${value}-01` : '')
@@ -148,38 +152,39 @@ export function Attendance({ employeeView = false }: { employeeView?: boolean })
             setTo(`${value}-${new Date(Date.UTC(year, selected, 0)).getUTCDate()}`)
           }
         }} /></Field>
-        <Field label="Dari tanggal"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
-        <Field label="Sampai tanggal"><input type="date" min={from || undefined} value={to} onChange={(e) => setTo(e.target.value)} /></Field>
-        {!employeeView && <Field label="Karyawan"><select value={filterPerson} onChange={(e) => setFilterPerson(e.target.value)}><option value="">Semua karyawan</option>{people.data?.data.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</select></Field>}
-        {!employeeView && <Field label="Status"><select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Semua status</option>{['hadir','terlambat','alpa','cuti','izin','sakit','libur'].map((value) => <option key={value}>{value}</option>)}</select></Field>}
+        <Field label={translate("Dari tanggal")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+        <Field label={translate("Sampai tanggal")}><input type="date" min={from || undefined} value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+        {!employeeView && <Field label={translate("Karyawan")}><select value={filterPerson} onChange={(e) => setFilterPerson(e.target.value)}><option value="">{translate("Semua karyawan")}</option>{people.data?.data.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</select></Field>}
+        {!employeeView && <Field label={translate("Status")}><select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{translate("Semua status")}</option>{['hadir','terlambat','alpa','cuti','izin','sakit','libur'].map((value) => <option key={value}>{value}</option>)}</select></Field>}
       </div>
       {!employeeView && <div className="actions"><button onClick={() => setShowMap(!showMap)}>{showMap ? 'Sembunyikan peta' : 'Lihat peta kehadiran'}</button></div>}
-      {showMap && <Data query={query}>{() => mapPoints.length ? <AttendanceMap points={mapPoints} /> : <p>Belum ada koordinat pada periode ini.</p>}</Data>}
+      <ResultPages meta={query.data?.meta} onPage={setListPage}/>
+      {showMap && <Data query={query}>{() => mapPoints.length ? <AttendanceMap points={mapPoints} /> : <p>{translate("Belum ada koordinat pada periode ini.")}</p>}</Data>}
       {edit.error && <Failure error={edit.error} />}
       {correction && <form className="stack" onSubmit={submitCorrection}>
-        <Field label="Alasan koreksi" field="reason" error={edit.error}><textarea name="reason" required /></Field>
-        <div className="actions"><button className="primary" disabled={edit.isPending}>Kirim koreksi</button><button type="button" onClick={() => setCorrection('')}>Batal</button></div>
+        <Field label={translate("Alasan koreksi")} field="reason" error={edit.error}><textarea name="reason" required /></Field>
+        <div className="actions"><button className="primary" disabled={edit.isPending}>{translate("Kirim koreksi")}</button><button type="button" onClick={() => setCorrection('')}>{translate("Batal")}</button></div>
       </form>}
       {(!employeeView || employee_id) ? <Data query={query}>{({ data }) => <Table
-        headings={[employeeView ? 'Tanggal' : 'Karyawan', 'Masuk', 'Pulang', 'Status', 'Koreksi']}
-        empty="Belum ada riwayat kehadiran"
+        headings={[employeeView ? 'Tanggal' : 'Karyawan', translate("Masuk"), translate("Pulang"), translate("Status"), translate("Koreksi")]}
+        empty={translate("Belum ada riwayat kehadiran")}
         rows={data.map((item) => ({ id: item.id, cells: [
           employeeView ? date(item.date) : people.data?.data.find((person) => person.id === item.employee_id)?.full_name ?? '—',
           time(item.check_in_at), time(item.check_out_at), <Badge value={item.status} />,
-          <div className="actions">{!employeeView && <button onClick={() => setDetail(item.id)}>Detail</button>}{item.correction_status && <ApprovalTimeline tasks={[{id:item.id,step_order:1,status:item.correction_status}]}/>}
-            {employeeView && item.correction_status !== 'diajukan' && <button onClick={() => setCorrection(item.id)}>Ajukan koreksi</button>}
+          <div className="actions">{!employeeView && <button onClick={() => setDetail(item.id)}>{translate("Detail")}</button>}{item.correction_status && <ApprovalTimeline tasks={[{id:item.id,step_order:1,status:item.correction_status}]}/>}
+            {employeeView && item.correction_status !== 'diajukan' && <button onClick={() => setCorrection(item.id)}>{translate("Ajukan koreksi")}</button>}
             {!employeeView && (me.role === 'admin_hr' || me.role === 'manajer') && item.correction_status === 'diajukan' &&
-              <><button disabled={edit.isPending} onClick={() => edit.mutate({ id: item.id, action: 'approve' })}>Setujui</button><button disabled={edit.isPending} onClick={() => edit.mutate({ id: item.id, action: 'reject' })}>Tolak</button></>}
+              <><button disabled={edit.isPending} onClick={() => edit.mutate({ id: item.id, action: 'approve' })}>{translate("Setujui")}</button><button disabled={edit.isPending} onClick={() => edit.mutate({ id: item.id, action: 'reject' })}>{translate("Tolak")}</button></>}
           </div>,
         ] }))}
-      />}</Data> : <p>Profil Anda belum terhubung dengan data karyawan.</p>}
+      />}</Data> : <p>{translate("Profil Anda belum terhubung dengan data karyawan.")}</p>}
     </section>
-    {record && <section className="panel section"><div className="section-head"><h2>Detail absensi</h2><button onClick={() => setDetail('')}>Tutup</button></div>
-      <dl className="summary"><div><dt>Tanggal</dt><dd>{date(record.date)}</dd></div>
-      <div><dt>Geofence</dt><dd>{record.in_geofence === null ? 'Belum diperiksa' : record.in_geofence ? 'Di dalam radius' : 'Di luar radius'}</dd></div>
-      <div><dt>Verifikasi wajah</dt><dd>{record.face_match ?? 'Belum diperiksa'}</dd></div></dl>
+    {record && <section className="panel section"><div className="section-head"><h2>{translate("Detail absensi")}</h2><button onClick={() => setDetail('')}>{translate("Tutup")}</button></div>
+      <dl className="summary"><div><dt>{translate("Tanggal")}</dt><dd>{date(record.date)}</dd></div>
+      <div><dt>{translate("Geofence")}</dt><dd>{record.in_geofence === null ? 'Belum diperiksa' : record.in_geofence ? 'Di dalam radius' : 'Di luar radius'}</dd></div>
+      <div><dt>{translate("Verifikasi wajah")}</dt><dd>{record.face_match ?? 'Belum diperiksa'}</dd></div></dl>
       {recordedPosition && <LocationMap key={record.id} location={recordedPosition} />}
-      <p>Foto selfie belum tersedia di kontrak API absensi.</p>
+      <p>{translate("Foto selfie belum tersedia di kontrak API absensi.")}</p>
     </section>}
   </>
 }

@@ -1,3 +1,4 @@
+import { translate } from '../../i18n'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getLearning, getMaterial, enroll, completeCourse } from '../../api/learning'
@@ -28,15 +29,15 @@ function Player({ course, entry }: { course: Course; entry: Enrollment }) {
             {course.kind === 'kuis' && (
               <Field label={m.question ?? 'Jawaban kuis'}>
                 <select value={answer} onChange={(e) => setAnswer(e.target.value)}>
-                  <option value="">Pilih jawaban</option>
+                  <option value="">{translate("Pilih jawaban")}</option>
                   {m.options.map((o) => (
                     <option key={o}>{o}</option>
                   ))}
                 </select>
               </Field>
             )}
-            <p>Progres {entry.progress}%</p>
-            <progress aria-label="Progres belajar" max={100} value={entry.progress} />
+            <p>{translate("Progres")} {entry.progress}%</p>
+            <progress aria-label={translate("Progres belajar")} max={100} value={entry.progress} />
             {entry.status !== 'selesai' && (
               <Action
                 label={course.kind === 'kuis' ? 'Kirim jawaban' : 'Tandai materi selesai'}
@@ -45,9 +46,7 @@ function Player({ course, entry }: { course: Course; entry: Enrollment }) {
               />
             )}
             {entry.certificate_url && (
-              <a className="button" href={entry.certificate_url} download>
-                Unduh sertifikat
-              </a>
+              <a className="button" href={entry.certificate_url} download> {translate("Unduh sertifikat")} </a>
             )}
           </>
         )}
@@ -66,7 +65,7 @@ export function Learning() {
   })
   return (
     <>
-      <Heading title="Belajar" description="Materi, rekomendasi, dan sertifikat Anda." />
+      <Heading title={translate("Belajar")} description={translate("Materi, rekomendasi, dan sertifikat Anda.")} />
       {!employee ? (
         <Missing text="Profil karyawan belum terhubung" />
       ) : (
@@ -88,19 +87,19 @@ export function Learning() {
                         <article className="panel section" key={c.id}>
                           <Badge value={c.kind} />
                           <h2>{c.title}</h2>
-                          <p>{c.duration_min} menit</p>
+                          <p>{c.duration_min} {translate("menit")}</p>
                           {reason && (
                             <p>
-                              <strong>Rekomendasi · Saran AI</strong>
+                              <strong>{translate("Rekomendasi · Saran AI")}</strong>
                               <br />
                               {reason}
                             </p>
                           )}
                           {e ? (
-                            <button onClick={() => setSelected(c.id)}>Buka materi</button>
+                            <button onClick={() => setSelected(c.id)}>{translate("Buka materi")}</button>
                           ) : (
                             <Action
-                              label="Mulai belajar"
+                              label={translate("Mulai belajar")}
                               perform={async () => {
                                 await enroll(c.id, employee)
                                 setSelected(c.id)

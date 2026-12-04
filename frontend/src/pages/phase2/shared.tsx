@@ -1,6 +1,8 @@
+import {Pagination} from '../../components/Pagination'
+import { translate } from '../../i18n'
 import { useId, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { readRows, type Scope } from '../../api/phase2'
+import { readPage,readRows, type Scope } from '../../api/phase2'
 import { Data, Empty, Failure, Field } from '../../components/ui'
 import type { DraftCollections, RequestType } from '../../types/draft'
 import { getEmployees } from '../../api/employees'
@@ -35,6 +37,12 @@ export function Rows<K extends keyof DraftCollections>({
   )
 }
 
+export function PagedRows<K extends keyof DraftCollections>({kind,children}:{kind:K;children:(rows:DraftCollections[K][])=>ReactNode}){
+ const [page,setPage]=useState(1)
+ const q=useQuery({queryKey:['fase2',kind,'paged',page],queryFn:()=>readPage(kind,'admin',undefined,page)})
+ return <Data query={q}>{({data,meta})=><>{children(data)}<Pagination page={page} size={meta.per_page} total={meta.total} onPage={setPage}/></>}</Data>
+}
+
 export function People({
   children,
 }: {
@@ -67,7 +75,7 @@ export function Action({
         {label}
       </button>
       {mutation.error && <Failure error={mutation.error} retry={() => mutation.mutate()} />}
-      {mutation.isSuccess && <small role="status">Berhasil disimpan.</small>}
+      {mutation.isSuccess && <small role="status">{translate("Berhasil disimpan.")}</small>}
     </div>
   )
 }
@@ -124,7 +132,7 @@ export function Form({
           <Field key={field.key} label={field.label} field={field.key} error={mutation.error}>
             {field.choices ? (
               <select name={field.key} defaultValue={field.value ?? ''} required={!field.optional}>
-                <option value="">Pilih</option>
+                <option value="">{translate("Pilih")}</option>
                 {field.choices.map((entry) => {
                   const value = typeof entry === 'string' ? entry : entry.value
                   return (
@@ -155,12 +163,12 @@ export function Form({
             {mutation.isPending ? 'Memproses…' : label}
           </button>
         </div>
-        {mutation.isSuccess && <p role="status">Berhasil disimpan.</p>}
+        {mutation.isSuccess && <p role="status">{translate("Berhasil disimpan.")}</p>}
       </form>
     </section>
   )
 }
 export const value = (form: FormData, key: string) => String(form.get(key) ?? '').trim()
 export function Missing({ text }: { text: string }) {
-  return <Empty title={text} description="Data akan muncul setelah tersedia." />
+  return <Empty title={text} description={translate("Data akan muncul setelah tersedia.")} />
 }

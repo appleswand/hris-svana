@@ -263,3 +263,11 @@ dialog .actions { margin-top: 16px; }
 .big-money { font-size:1.7rem; font-variant-numeric:tabular-nums; }
 .bottom-nav:has(>a:nth-child(7)) { grid-template-columns:repeat(7,1fr); }
 .bottom-nav:has(>a:nth-child(7)) a { font-size:.66rem; }
+
+.enterprise-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1rem;align-items:start}
+.secret {overflow-wrap:anywhere;white-space:pre-wrap}
+.language-select,.scope-select {width:auto;max-width:12rem;min-width:0}
+@media(max-width:700px){.language-select{max-width:4rem}.scope-select{max-width:6rem}}
+.risk-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.65rem}
+.risk-grid .badge {min-height:4.5rem;justify-content:center;font-weight:700}
+.risk-grid [aria-pressed=true] {outline:2px solid var(--text);outline-offset:2px}

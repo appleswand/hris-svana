@@ -1,3 +1,4 @@
+import { translate } from '../../i18n'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, ReferenceLine } from 'recharts'
@@ -24,9 +25,8 @@ function Results({ id }: { id: string }) {
       {(r) =>
         r ? (
           <section className="stack">
-            <h3>Hasil survei</h3>
-            <p>
-              Respons {r.response_rate}% · eNPS {r.enps ?? 'Belum tersedia'}
+            <h3>{translate("Hasil survei")}</h3>
+            <p> {translate("Respons")} {r.response_rate}{translate("% · eNPS")} {r.enps ?? 'Belum tersedia'}
             </p>
             <div className="chart">
               <ResponsiveContainer width="100%" height={180}>
@@ -44,7 +44,7 @@ function Results({ id }: { id: string }) {
               </ResponsiveContainer>
             </div>
             <Table
-              headings={['Pertanyaan', 'Rata-rata']}
+              headings={[translate("Pertanyaan"), translate("Rata-rata")]}
               numeric={[1]}
               rows={r.by_question.map((item, i) => ({
                 id: String(i),
@@ -70,12 +70,9 @@ function Grievances({ admin }: { admin: boolean }) {
   })
   return (
     <>
-      <p>
-        Identitas pelapor tidak disimpan dalam data aduan. Hindari mencantumkan nama atau nomor kontak. Simpan
-        kode untuk melihat tanggapan.
-      </p>
+      <p> {translate("Identitas pelapor tidak disimpan dalam data aduan. Hindari mencantumkan nama atau nomor kontak. Simpan kode untuk melihat tanggapan.")} </p>
       <Form
-        title="Kirim aduan anonim"
+        title={translate("Kirim aduan anonim")}
         inputs={[
           { key: 'category', label: 'Kategori', choices: ['Lingkungan kerja', 'Fasilitas', 'Lainnya'] },
           { key: 'message', label: 'Isi aduan', type: 'textarea' },
@@ -86,14 +83,13 @@ function Grievances({ admin }: { admin: boolean }) {
         }}
       />
       {code && (
-        <p role="status">
-          Kode aduan Anda <strong>{code}</strong>
+        <p role="status"> {translate("Kode aduan Anda")} <strong>{code}</strong>
         </p>
       )}
       <Form
-        title="Periksa tanggapan"
+        title={translate("Periksa tanggapan")}
         inputs={[{ key: 'code', label: 'Kode aduan' }]}
-        label="Periksa"
+        label={translate("Periksa")}
         submit={async (f) => setLookup(value(f, 'code'))}
       />
       {lookup && (
@@ -120,7 +116,7 @@ function Grievances({ admin }: { admin: boolean }) {
                   <p>{g.message}</p>
                   {g.reply && <p>{g.reply}</p>}
                   <Form
-                    title="Tanggapan HR"
+                    title={translate("Tanggapan HR")}
                     inputs={[{ key: 'reply', label: 'Tanggapan', type: 'textarea' }]}
                     submit={(f) => replyGrievance(g.id, value(f, 'reply'))}
                   />
@@ -142,7 +138,7 @@ export function Engagement({ admin = false }: { admin?: boolean }) {
   const q = useQuery({ queryKey: ['engagement', me.user_id], queryFn: getEngagement })
   return (
     <>
-      <Heading title="Ruang bersama" />
+      <Heading title={translate("Ruang bersama")} />
       <nav className="actions">
         {['Pengumuman', 'Survei pulse', 'Apresiasi', 'Aduan anonim'].map((t) => (
           <button key={t} aria-pressed={t === tab} onClick={() => setTab(t)}>
@@ -160,7 +156,7 @@ export function Engagement({ admin = false }: { admin?: boolean }) {
                 <>
                   {canManage && (
                     <Form
-                      title="Terbitkan pengumuman"
+                      title={translate("Terbitkan pengumuman")}
                       inputs={[
                         { key: 'title', label: 'Judul' },
                         { key: 'body', label: 'Isi pengumuman', type: 'textarea' },
@@ -185,7 +181,7 @@ export function Engagement({ admin = false }: { admin?: boolean }) {
                 <>
                   {canManage && (
                     <Form
-                      title="Buat survei pulse"
+                      title={translate("Buat survei pulse")}
                       inputs={[
                         { key: 'title', label: 'Judul survei' },
                         { key: 'questions', label: 'Pertanyaan (satu per baris)', type: 'textarea' },
@@ -214,7 +210,7 @@ export function Engagement({ admin = false }: { admin?: boolean }) {
                             label,
                             choices: Array.from({ length: 11 }, (_, n) => String(n)),
                           }))}
-                          label="Kirim respons"
+                          label={translate("Kirim respons")}
                           submit={(f) =>
                             respondSurvey(
                               s.id,
@@ -236,7 +232,7 @@ export function Engagement({ admin = false }: { admin?: boolean }) {
                   {(people) => (
                     <>
                       <Form
-                        title="Berikan apresiasi"
+                        title={translate("Berikan apresiasi")}
                         inputs={[
                           {
                             key: 'to',
@@ -261,7 +257,7 @@ export function Engagement({ admin = false }: { admin?: boolean }) {
                           <article className="panel section" key={k.id}>
                             <Badge value={'B.E.R.K.A.H. · ' + k.value_tag} />
                             <strong>
-                              {people.find((p) => p.id === k.from_id)?.full_name} untuk{' '}
+                              {people.find((p) => p.id === k.from_id)?.full_name} {translate("untuk")}{' '}
                               {people.find((p) => p.id === k.to_id)?.full_name}
                             </strong>
                             <p>{k.message}</p>

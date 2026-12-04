@@ -1,3 +1,4 @@
+import { translate } from '../i18n'
 import { useState } from 'react'
 import { addDays, format, parseISO } from 'date-fns'
 import { id } from 'date-fns/locale'
@@ -15,12 +16,12 @@ export function ScheduleGrid({ people, shifts, entries, from, editable, busy, on
     onSave({ employee_id, date, is_off: shift === 'off', shift_id: shift === 'off' ? null : shift })
   }
   return <div className="stack">
-    {editable && <><p>Pilih atau seret sif ke sel karyawan. Anda juga dapat memilih Libur.</p><div className="actions">
+    {editable && <><p>{translate("Pilih atau seret sif ke sel karyawan. Anda juga dapat memilih Libur.")}</p><div className="actions">
       {[...shifts.map((shift) => ({ id: shift.id, name: shift.name })), { id: 'off', name: 'Libur' }].map((shift) =>
         <button key={shift.id} draggable disabled={busy} aria-pressed={selected === shift.id} onDragStart={(e) => e.dataTransfer.setData('text/svana-shift', shift.id)} onClick={() => setSelected(shift.id)}>{shift.name}</button>)}
     </div></>}
-    <div className="table-wrap" role="region" tabIndex={0} aria-label="Grid jadwal mingguan"><table className="schedule-grid">
-      <thead><tr><th scope="col">Karyawan</th>{days.map((day) => <th key={day.toISOString()} scope="col">{format(day, 'EEE, d MMM', { locale: id })}</th>)}</tr></thead>
+    <div className="table-wrap" role="region" tabIndex={0} aria-label={translate("Grid jadwal mingguan")}><table className="schedule-grid">
+      <thead><tr><th scope="col">{translate("Karyawan")}</th>{days.map((day) => <th key={day.toISOString()} scope="col">{format(day, 'EEE, d MMM', { locale: id })}</th>)}</tr></thead>
       <tbody>{people.map((person) => <tr key={person.id}><th scope="row">{person.full_name}</th>{days.map((day) => {
         const date = format(day, 'yyyy-MM-dd')
         const entry = entries.find((item) => item.employee_id === person.id && item.date === date)
@@ -31,8 +32,8 @@ export function ScheduleGrid({ people, shifts, entries, from, editable, busy, on
         } : undefined}>{editable ? <button aria-label={`${person.full_name}, ${date}: ${label}`} disabled={!selected || busy} onClick={() => assign(person.id, date, selected)}>{label}</button> : label}</td>
       })}</tr>)}</tbody>
     </table></div>
-    {editable && <Field label="Sif aktif"><select value={selected} onChange={(e) => setSelected(e.target.value)}><option value="">Pilih sif</option>
-      {shifts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}<option value="off">Libur</option>
+    {editable && <Field label={translate("Sif aktif")}><select value={selected} onChange={(e) => setSelected(e.target.value)}><option value="">{translate("Pilih sif")}</option>
+      {shifts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}<option value="off">{translate("Libur")}</option>
     </select></Field>}
   </div>
 }

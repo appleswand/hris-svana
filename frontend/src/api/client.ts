@@ -57,10 +57,10 @@ export function endpoint<T>(path: string, mock: () => T | Promise<T>, method?: s
   return useMock ? Promise.resolve().then(mock) : request<T>(path, method, body, idempotencyKey)
 }
 
-export async function collectPages<T>(path: string, mockRows: () => T[]): Promise<T[]> {
+export async function collectPages<T>(path: string, mockRows: () => T[], filters:Record<string,string|number|undefined>={}): Promise<T[]> {
   const rows: T[] = []
   for (let page = 1; ; page++) {
-    const result = await endpoint<List<T>>(path + params({ page }), () => list(mockRows(), page))
+    const result = await endpoint<List<T>>(path + params({ ...filters,page }), () => list(mockRows(), page))
     rows.push(...result.data)
     if (!result.data.length || rows.length >= result.meta.total) return rows
   }
