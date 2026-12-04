@@ -17,7 +17,13 @@ const attendanceRow = (r: Row) => ({
   in_geofence: r.in_geofence === null || r.in_geofence === undefined ? null : bool(r.in_geofence),
   face_match: r.face_match ?? null, late_minutes: Number(r.late_minutes ?? 0), status: r.status,
   correction_status: r.correction_status ?? null, correction_id: r.correction_id ?? null,
+  flags: String(r.flags ?? '').split(',').filter(Boolean), gps_accuracy: r.gps_accuracy ?? null, received_at: r.received_at ?? null,
+  liveness: r.liveness === null || r.liveness === undefined ? null : bool(r.liveness), reviewed: !!r.reviewed_by,
+  check_out_lat: r.check_out_lat ?? null, check_out_lng: r.check_out_lng ?? null,
 })
+const addFlag = (flags: unknown, ...more: string[]) => [...new Set([...String(flags ?? '').split(','), ...more].filter(Boolean))].join(',')
+// Akurasi GPS terburuk yang masih diterima. Titik dengan akurasi lebih buruk bisa meleset ratusan meter.
+const MAX_ACCURACY_M = 150
 
 const ATTENDANCE_SELECT = `SELECT a.*,
   (SELECT k.status FROM attendance_corrections k WHERE k.attendance_id = a.id ORDER BY k.created_at DESC LIMIT 1) correction_status,
@@ -30,13 +36,14 @@ async function loadAttendance(c: Ctx, id: string) {
     ?? notFound('Catatan kehadiran')
 }
 
-/** Waktu absen: sekarang, atau captured_at dari antrean offline (maks. 72 jam lalu). */
+/** Waktu absen: sekarang, atau captured_at dari antrean offline (maks. 24 jam lalu). Jam dari HP bisa dipalsukan,
+ *  jadi absen yang jamnya berbeda > 5 menit dari jam mesin ditandai "offline" untuk ditinjau admin. */
 function punchTime(value: unknown) {
   const nowMs = Date.now()
   if (value === null || value === undefined || value === '') return nowMs
   const ms = Date.parse(String(value))
-  if (Number.isNaN(ms) || ms > nowMs + 120_000 || ms < nowMs - 72 * 3_600_000) {
-    fail(422, 'waktu_tidak_valid', 'Waktu absen offline tidak valid atau lebih dari 72 jam lalu.', { captured_at: 'Waktu tidak valid.' })
+  if (Number.isNaN(ms) || ms > nowMs + 120_000 || ms < nowMs - 24 * 3_600_000) {
+    fail(422, 'waktu_tidak_valid', 'Waktu absen offline tidak valid atau lebih dari 24 jam lalu.', { captured_at: 'Waktu tidak valid.' })
   }
   return ms
 }
@@ -136,10 +143,20 @@ export const timeRoutes: Route[] = [
       const scope = employeeScope(c)
       const rows = await all(c, `${ATTENDANCE_SELECT} WHERE a.company_id = ? AND ${scope.sql}
         AND (? IS NULL OR a.date >= ?) AND (? IS NULL OR a.date <= ?) AND (? IS NULL OR a.employee_id = ?) AND (? IS NULL OR a.status = ?)
+        ${query(c, 'flagged') === '1' ? "AND a.flags != '' AND a.reviewed_by IS NULL" : ''}
         ORDER BY a.date DESC, e.full_name LIMIT 5000`, c.user.company_id, ...scope.args,
         query(c, 'from') ?? null, query(c, 'from') ?? null, query(c, 'to') ?? null, query(c, 'to') ?? null,
         query(c, 'employee_id') ?? null, query(c, 'employee_id') ?? null, query(c, 'status') ?? null, query(c, 'status') ?? null)
       return list(c, rows.map(attendanceRow))
+    },
+  },
+  // Admin menandai absen bertanda (offline, lokasi pulang, dll.) sudah diperiksa.
+  {
+    method: 'POST', path: '/attendance/:id/review', roles: ADMIN,
+    async handler(c) {
+      const record = await loadAttendance(c, c.params.id)
+      await run(c, 'UPDATE attendance SET reviewed_by = ? WHERE id = ?', c.user.id, record.id)
+      return attendanceRow((await first(c, `${ATTENDANCE_SELECT} WHERE a.id = ?`, record.id))!)
     },
   },
   // Absen masuk: multipart selfie, lat, lng, captured_at (opsional, untuk antrean offline). Dukung header Idempotency-Key.
@@ -151,6 +168,15 @@ export const timeRoutes: Route[] = [
       const lat = Number(data.get('lat')), lng = Number(data.get('lng'))
       if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180) || data.get('lat') === null) fail(422, 'validasi', 'Lokasi GPS tidak valid.', { lat: 'Wajib diisi.' })
       const ms = punchTime(data.get('captured_at'))
+      const offline = Math.abs(Date.now() - ms) > 5 * 60_000
+      const accuracy = data.get('accuracy') === null || data.get('accuracy') === '' ? null : Number(data.get('accuracy'))
+      if (accuracy !== null && (!Number.isFinite(accuracy) || accuracy > MAX_ACCURACY_M)) {
+        fail(422, 'gps_kurang_akurat', `Sinyal GPS kurang akurat (±${Math.round(Number(accuracy))} m). Pindah ke tempat terbuka lalu coba lagi.`, { lat: `Akurasi maksimal ${MAX_ACCURACY_M} m.` })
+      }
+      const company = await first(c, 'SELECT face_liveness FROM companies WHERE id = ?', c.user.company_id)
+      const liveness = data.get('liveness') === '1' ? 1 : null
+      if (bool(company?.face_liveness) && !liveness && !offline) fail(422, 'perlu_cek_wajah', 'Perusahaan mewajibkan cek wajah. Ikuti petunjuk kamera (kedipkan mata) lalu ambil foto.', { selfie: 'Cek wajah belum lulus.' })
+      const flags = [offline && 'offline', accuracy === null && 'tanpa_akurasi'].filter(Boolean) as string[]
       const stamp = jakartaStamp(ms)
       const date = jakartaDate(ms)
       const employee = await first(c, `SELECT e.status, l.name, l.lat, l.lng, l.radius_m FROM employees e JOIN work_locations l ON l.id = e.work_location_id WHERE e.id = ?`, employeeId)
@@ -166,12 +192,15 @@ export const timeRoutes: Route[] = [
       const schedule = await first(c, 'SELECT shift_id, is_off FROM schedules WHERE employee_id = ? AND date = ?', employeeId, date)
       const late = bool(schedule?.is_off) ? 0 : await lateMinutes(c, schedule?.shift_id, stamp)
       const id = String(existing?.id ?? crypto.randomUUID())
-      await run(c, `INSERT INTO attendance (id, company_id, employee_id, date, shift_id, check_in_at, check_in_method, check_in_lat, check_in_lng, in_geofence, face_match, late_minutes, status, selfie_key)
-        VALUES (?, ?, ?, ?, ?, ?, 'gps_selfie', ?, ?, 1, 'belum', ?, ?, ?)
+      await run(c, `INSERT INTO attendance (id, company_id, employee_id, date, shift_id, check_in_at, check_in_method, check_in_lat, check_in_lng, in_geofence, face_match, late_minutes, status, selfie_key,
+          received_at, gps_accuracy, flags, liveness)
+        VALUES (?, ?, ?, ?, ?, ?, 'gps_selfie', ?, ?, 1, 'belum', ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (employee_id, date) DO UPDATE SET shift_id = excluded.shift_id, check_in_at = excluded.check_in_at, check_in_method = excluded.check_in_method,
           check_in_lat = excluded.check_in_lat, check_in_lng = excluded.check_in_lng, in_geofence = 1, face_match = 'belum',
-          late_minutes = excluded.late_minutes, status = excluded.status, selfie_key = excluded.selfie_key`,
-        id, c.user.company_id, employeeId, date, schedule?.shift_id ?? null, stamp, lat, lng, late, late > 0 ? 'terlambat' : 'hadir', selfie)
+          late_minutes = excluded.late_minutes, status = excluded.status, selfie_key = excluded.selfie_key,
+          received_at = excluded.received_at, gps_accuracy = excluded.gps_accuracy, flags = excluded.flags, liveness = excluded.liveness, reviewed_by = NULL`,
+        id, c.user.company_id, employeeId, date, schedule?.shift_id ?? null, stamp, lat, lng, late, late > 0 ? 'terlambat' : 'hadir', selfie,
+        jakartaStamp(), accuracy, flags.join(','), liveness)
       return attendanceRow((await first(c, `${ATTENDANCE_SELECT} WHERE a.employee_id = ? AND a.date = ?`, employeeId, date))!)
     }),
   },
@@ -179,13 +208,21 @@ export const timeRoutes: Route[] = [
     method: 'POST', path: '/attendance/check-out',
     handler: (c) => idempotent(c, async () => {
       const employeeId = ownEmployeeId(c)
-      const ms = punchTime((await body(c)).captured_at)
+      const data = await body(c)
+      const ms = punchTime(data.captured_at)
       const date = jakartaDate(ms)
+      // Lokasi pulang tidak menolak absen (dinas luar wajar), tetapi ditandai untuk ditinjau.
+      const lat = data.lat === undefined || data.lat === null ? null : Number(data.lat)
+      const lng = data.lng === undefined || data.lng === null ? null : Number(data.lng)
+      const place = await first(c, 'SELECT l.lat, l.lng, l.radius_m FROM employees e JOIN work_locations l ON l.id = e.work_location_id WHERE e.id = ?', employeeId)
+      const outside = lat !== null && lng !== null && place ? distanceMeters(lat, lng, Number(place.lat), Number(place.lng)) > Number(place.radius_m) : false
+      const more = [lat === null || lng === null ? 'pulang_tanpa_lokasi' : '', outside ? 'pulang_luar_radius' : '', Math.abs(Date.now() - ms) > 5 * 60_000 ? 'offline' : ''].filter(Boolean)
       // Shift malam: catatan kemarin yang belum ditutup juga bisa ditutup.
-      const open = await first(c, `SELECT id FROM attendance WHERE employee_id = ? AND date IN (?, ?) AND check_in_at IS NOT NULL AND check_out_at IS NULL ORDER BY date DESC LIMIT 1`,
+      const open = await first(c, `SELECT id, flags FROM attendance WHERE employee_id = ? AND date IN (?, ?) AND check_in_at IS NOT NULL AND check_out_at IS NULL ORDER BY date DESC LIMIT 1`,
         employeeId, date, addDays(date, -1))
       if (!open) fail(409, 'belum_absen_masuk', 'Jam pulang belum dapat dicatat karena belum ada absen masuk.')
-      await run(c, 'UPDATE attendance SET check_out_at = ? WHERE id = ?', jakartaStamp(ms), open!.id)
+      await run(c, 'UPDATE attendance SET check_out_at = ?, check_out_lat = ?, check_out_lng = ?, flags = ?, reviewed_by = NULL WHERE id = ?',
+        jakartaStamp(ms), lat, lng, addFlag(open!.flags, ...more), open!.id)
       return attendanceRow((await first(c, `${ATTENDANCE_SELECT} WHERE a.id = ?`, open!.id))!)
     }),
   },
@@ -237,7 +274,21 @@ export const timeRoutes: Route[] = [
   {
     method: 'GET', path: '/leave-types',
     handler: async (c) => list(c, (await all(c, 'SELECT * FROM leave_types WHERE company_id = ? ORDER BY name', c.user.company_id))
-      .map((t) => ({ id: t.id, name: t.name, requires_attachment: bool(t.requires_attachment), annual_quota: t.annual_quota ?? null }))),
+      .map((t) => ({ id: t.id, name: t.name, requires_attachment: bool(t.requires_attachment), annual_quota: t.annual_quota ?? null, paid: t.paid === undefined ? true : bool(t.paid) }))),
+  },
+  // Jenis cuti baru, mis. "Cuti tanpa upah" (paid: false) yang dipotong dari gaji bila Pemilik menyalakan potongan.
+  {
+    method: 'POST', path: '/leave-types', roles: ADMIN,
+    async handler(c) {
+      const data = await body(c)
+      required(data, ['name'])
+      const quota = data.annual_quota === undefined || data.annual_quota === null || data.annual_quota === '' ? null : Number(data.annual_quota)
+      if (quota !== null && !(Number.isInteger(quota) && quota >= 0 && quota <= 365)) fail(422, 'validasi', 'Kuota 0–365 hari.', { annual_quota: 'Isi 0–365 atau kosongkan.' })
+      const id = crypto.randomUUID()
+      await run(c, 'INSERT INTO leave_types (id, company_id, name, requires_attachment, annual_quota, min_service_months, paid) VALUES (?, ?, ?, ?, ?, 0, ?)',
+        id, c.user.company_id, String(data.name).trim(), bool(data.requires_attachment) ? 1 : 0, quota, data.paid === undefined || bool(data.paid) ? 1 : 0)
+      return json({ id, name: String(data.name).trim(), requires_attachment: bool(data.requires_attachment), annual_quota: quota, paid: data.paid === undefined || bool(data.paid) }, 201)
+    },
   },
   {
     method: 'GET', path: '/leave-balances',

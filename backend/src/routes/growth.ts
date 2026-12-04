@@ -12,13 +12,35 @@ const RELEASED = ['rilis', 'analisis']
 const ACTIVE = "status IN ('aktif', 'cuti')"
 
 const cycleRow = (r: Row) => ({ id: r.id, name: r.name, stage: r.stage, start_date: r.start_date, end_date: r.end_date })
-const krRow = (r: Row) => ({ id: r.id, title: r.title, target: Number(r.target), current: Number(r.current), unit: r.unit })
+const krRow = (r: Row) => ({ id: r.id, title: r.title, target: Number(r.target), current: Number(r.current), unit: r.unit,
+  source: String(r.source ?? 'manual'), weight: Number(r.weight ?? 1) })
+/** Sumber angka KPI: manual (check-in), laporan (laporan harian yang disetujui atasan), kehadiran & tepat_waktu (% dari absensi). */
+export const KR_SOURCES = ['manual', 'laporan', 'kehadiran', 'tepat_waktu']
 const noteRow = (r: Row) => ({ id: r.id, employee_id: r.employee_id, cycle_id: r.cycle_id, note: r.note, date: r.date })
 
-/** Progres tujuan = rata-rata capaian key result (current ÷ target, maks. 100%). */
-export function progressOf(krs: { target: number; current: number }[]) {
-  const ratios = krs.filter((k) => k.target > 0).map((k) => Math.min(1, Math.max(0, k.current / k.target)))
-  return ratios.length ? Math.round(100 * ratios.reduce((t, r) => t + r, 0) / ratios.length) : 0
+/** Progres tujuan = rata-rata berbobot capaian key result (current ÷ target, maks. 100%). Bobot bawaan 1. */
+export function progressOf(krs: { target: number; current: number; weight?: number }[]) {
+  const valid = krs.filter((k) => k.target > 0 && (k.weight ?? 1) > 0)
+  const total = valid.reduce((t, k) => t + (k.weight ?? 1), 0)
+  return total ? Math.round(100 * valid.reduce((t, k) => t + (k.weight ?? 1) * Math.min(1, Math.max(0, k.current / k.target)), 0) / total) : 0
+}
+
+/** Persentase kehadiran dan ketepatan waktu dari absensi, untuk KPI bersumber kehadiran/tepat_waktu.
+ *  Rentang: siklus penilaian terbaru, atau bulan berjalan bila belum ada siklus. */
+async function attendanceRates(c: Ctx, employeeIds: string[]) {
+  if (!employeeIds.length) return { kehadiran: 0, tepat_waktu: 0 }
+  const today = jakartaDate()
+  const cycle = await first(c, 'SELECT start_date, end_date FROM review_cycles WHERE company_id = ? AND start_date <= ? ORDER BY start_date DESC LIMIT 1', c.user.company_id, today)
+  const from = String(cycle?.start_date ?? today.slice(0, 8) + '01')
+  const to = cycle && String(cycle.end_date) < today ? String(cycle.end_date) : today
+  const marks = employeeIds.map(() => '?').join(',')
+  const row = await first(c, `SELECT SUM(status = 'hadir') ontime, SUM(status = 'terlambat') late, SUM(status = 'alpa') absent
+    FROM attendance WHERE employee_id IN (${marks}) AND date BETWEEN ? AND ?`, ...employeeIds, from, to)
+  const ontime = Number(row?.ontime ?? 0), late = Number(row?.late ?? 0), absent = Number(row?.absent ?? 0)
+  return {
+    kehadiran: ontime + late + absent ? Math.round(1000 * (ontime + late) / (ontime + late + absent)) / 10 : 0,
+    tepat_waktu: ontime + late ? Math.round(1000 * ontime / (ontime + late)) / 10 : 0,
+  }
 }
 
 /** Skor rata-rata penilaian (1–5) → sumbu kinerja 9-box (1–3). Tanpa penilaian: 2 (tengah). */
@@ -30,10 +52,17 @@ const mean = (values: number[]) => values.length ? Math.round(10 * values.reduce
 async function objectives(c: Ctx, id?: string) {
   const rows = await all(c, `SELECT * FROM objectives WHERE company_id = ? ${id ? 'AND id = ?' : ''} ORDER BY created_at`, c.user.company_id, ...(id ? [id] : []))
   const krs = await all(c, `SELECT k.* FROM key_results k JOIN objectives o ON o.id = k.objective_id WHERE o.company_id = ? ORDER BY k.position`, c.user.company_id)
-  return rows.map((o) => {
-    const keyResults = krs.filter((k) => k.objective_id === o.id).map(krRow)
+  return Promise.all(rows.map(async (o) => {
+    let keyResults = krs.filter((k) => k.objective_id === o.id).map(krRow)
+    if (keyResults.some((k) => k.source === 'kehadiran' || k.source === 'tepat_waktu')) {
+      const people = o.owner_kind === 'karyawan' ? [String(o.owner_id)]
+        : (await all(c, `SELECT id FROM employees WHERE company_id = ? AND status = 'aktif' ${o.owner_kind === 'unit' ? 'AND org_unit_id = ?' : ''}`,
+          c.user.company_id, ...(o.owner_kind === 'unit' ? [o.owner_id] : []))).map((r) => String(r.id))
+      const rates = await attendanceRates(c, people)
+      keyResults = keyResults.map((k) => k.source === 'kehadiran' ? { ...k, current: rates.kehadiran } : k.source === 'tepat_waktu' ? { ...k, current: rates.tepat_waktu } : k)
+    }
     return { id: o.id, owner_kind: o.owner_kind, owner_id: o.owner_id, title: o.title, parent_id: o.parent_id ?? null, progress: progressOf(keyResults), key_results: keyResults }
-  })
+  }))
 }
 
 const loadCycle = async (c: Ctx, id: unknown) => await first(c, 'SELECT * FROM review_cycles WHERE id = ? AND company_id = ?', id, c.user.company_id) ?? notFound('Siklus')
@@ -246,12 +275,15 @@ export const growthRoutes: Route[] = [
       if (krs.length > 10 || krs.some((k) => typeof k?.title !== 'string' || !k.title.trim() || !(Number(k.target) > 0))) {
         fail(422, 'validasi', 'Maks. 10 key result; masing-masing perlu judul dan target lebih dari 0.', { key_results: 'Periksa key result.' })
       }
+      if (krs.some((k) => (k.source !== undefined && !KR_SOURCES.includes(String(k.source))) || (k.weight !== undefined && !(Number(k.weight) > 0 && Number(k.weight) <= 100)))) {
+        fail(422, 'validasi', `Sumber angka: ${KR_SOURCES.join(', ')}; bobot 1–100.`, { key_results: 'Periksa sumber dan bobot.' })
+      }
       const id = crypto.randomUUID()
       await run(c, 'INSERT INTO objectives (id, company_id, owner_kind, owner_id, title, parent_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
         id, c.user.company_id, kind, ownerId, title, data.parent_id || null, now())
       for (const [i, k] of krs.entries()) {
-        await run(c, 'INSERT INTO key_results (id, objective_id, title, target, current, unit, position) VALUES (?, ?, ?, ?, 0, ?, ?)',
-          crypto.randomUUID(), id, String(k.title).trim(), Number(k.target), String(k.unit ?? '').slice(0, 30), i)
+        await run(c, 'INSERT INTO key_results (id, objective_id, title, target, current, unit, position, source, weight) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)',
+          crypto.randomUUID(), id, String(k.title).trim(), Number(k.target), String(k.unit ?? '').slice(0, 30), i, String(k.source ?? 'manual'), Number(k.weight ?? 1))
       }
       return json((await objectives(c, id))[0], 201)
     },
@@ -262,6 +294,7 @@ export const growthRoutes: Route[] = [
       const objective = await first(c, 'SELECT * FROM objectives WHERE id = ? AND company_id = ?', c.params.id, c.user.company_id) ?? notFound('Tujuan')
       const kr = await first(c, 'SELECT * FROM key_results WHERE id = ? AND objective_id = ?', c.params.kr, objective.id) ?? notFound('Key result')
       if (!await canCheckIn(c, objective)) fail(403, 'dilarang', 'Anda tidak bisa memperbarui tujuan ini.')
+      if (kr.source && kr.source !== 'manual') fail(409, 'sumber_otomatis', 'Angka target ini dihitung otomatis dari laporan harian atau absensi.')
       const value = Number((await body(c)).current)
       if (!Number.isFinite(value) || value < 0 || value > 1e12) fail(422, 'validasi', 'Capaian harus angka 0 atau lebih.', { current: 'Isi angka.' })
       await run(c, 'UPDATE key_results SET current = ? WHERE id = ?', value, kr.id)

@@ -102,11 +102,14 @@ test('alur Fase 2', async (t) => {
     const names = slip.lines.map((l: Data) => `${l.name}:${l.amount}`)
     assert.ok(names.includes('Reimbursement Transportasi:1500000'))
     assert.ok(names.includes('Potongan kasbon:500000'))
-    assert.equal(slip.gross, 8_000_000 + 1_550_000)
+    // Lembur yang disetujui di alur sebelumnya ikut dibayar: upah sejam = 1/173 × upah tetap.
+    const overtime = slip.lines.find((l: Data) => l.name === 'Upah lembur')
+    assert.ok(overtime && overtime.amount > 0 && overtime.explanation.includes('1/173'))
+    assert.equal(slip.gross, 8_000_000 + 1_550_000 + overtime.amount)
     for (const a of (await call('GET', `/payroll-runs/${runId}/anomalies`, { token: token.sari })).data.data.filter((x: Data) => x.severity === 'kritis')) {
       await call('POST', `/payroll-anomalies/${a.id}/resolve`, { token: token.sari })
     }
-    assert.equal((await call('POST', `/payroll-runs/${runId}/lock`, { token: token.sari })).data.status, 'dikunci')
+    assert.equal((await call('POST', `/payroll-runs/${runId}/lock`, { token: token.owner })).data.status, 'dikunci')
     assert.ok((await call('GET', '/draft/claims?scope=me', { token: token.budi })).data.data.every((x: Data) => x.paid))
     assert.equal((await call('GET', '/draft/loans?scope=me', { token: token.budi })).data.data[0].installments[0].paid, true)
 

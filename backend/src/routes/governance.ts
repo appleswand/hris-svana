@@ -351,4 +351,16 @@ export const governanceRoutes: Route[] = [
       return hookRow({ ...row, last_status: status })
     },
   },
+  // Cadangan harian terbaru (dibuat Cron Trigger). Hanya Pemilik; isinya seluruh data, kolom sensitif tetap terenkripsi.
+  {
+    method: 'GET', path: '/backups/latest', roles: ['owner'],
+    async handler(c) {
+      for (let back = 0; back < 7; back++) {
+        const date = addDays(jakartaDate(), -back)
+        const object = await c.env.FILES.get(`backups/${date}.json`)
+        if (object) return new Response(object.body, { headers: { 'Content-Type': 'application/json', 'Content-Disposition': `attachment; filename="cadangan-hris-${date}.json"`, 'Cache-Control': 'no-store' } })
+      }
+      fail(404, 'belum_ada_cadangan', 'Belum ada cadangan 7 hari terakhir. Pastikan jadwal harian aktif (jalankan scripts/pasang.sh).')
+    },
+  },
 ]

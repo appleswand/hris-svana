@@ -41,6 +41,7 @@ export function memoryR2(): R2Bucket & { keys(): string[] } {
       const item = store.get(key)
       return item ? { body: new Blob([item.data]).stream(), httpMetadata: { contentType: item.type } } : null
     },
+    async delete(key) { store.delete(key) },
     keys: () => [...store.keys()],
   }
 }

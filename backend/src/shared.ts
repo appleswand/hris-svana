@@ -97,6 +97,15 @@ export async function notify(c: Ctx, userIds: string[], title: string, bodyText:
     await run(c, 'INSERT INTO notifications (id, company_id, user_id, title, body, link, read, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
       crypto.randomUUID(), companyId, userId, title, bodyText, link, at)
   }
+  // Teruskan ke webhook (untuk WhatsApp/email lewat layanan pihak ketiga). Impor dinamis: developer.ts mengimpor modul ini.
+  if (userIds.length && companyId === c.user?.company_id
+    && await first(c, "SELECT 1 x FROM webhooks WHERE company_id = ? AND active = 1 AND events_json LIKE '%notification.created%'", companyId)) {
+    const { emit } = await import('./developer.ts')
+    for (const userId of userIds) {
+      const contact = await first(c, 'SELECT e.phone_wa, e.email, u.login FROM users u LEFT JOIN employees e ON e.id = u.employee_id WHERE u.id = ?', userId)
+      await emit(c, 'notification.created', { user_id: userId, title, body: bodyText, link, phone_wa: contact?.phone_wa || null, email: contact?.email ?? null, login: contact?.login ?? null })
+    }
+  }
 }
 
 export const adminUsers = async (c: Ctx, companyId = c.user.company_id) =>

@@ -181,14 +181,22 @@ test('alur Fase 1 dari penyiapan sampai slip gaji', async (t) => {
     assert.equal(budiSlip.gross, 10_000_000)
     assert.ok(budiSlip.lines.every((l: Data) => typeof l.explanation === 'string' && l.explanation.length > 10))
 
-    assert.equal((await call('POST', `/payroll-runs/${runId}/lock`, { token: owner })).data.error.code, 'ada_anomali_kritis')
+    // Pemisahan tugas: yang menghitung (Pemilik) tidak boleh mengunci sendiri; Admin HR lain yang mengunci.
+    assert.equal((await call('POST', `/payroll-runs/${runId}/lock`, { token: owner })).data.error.code, 'perlu_persetujuan_kedua')
+    const checker = (await call('POST', '/users', { token: owner, json: { role: 'admin_hr', full_name: 'Pemeriksa Payroll' } })).data.token
+    assert.equal((await call('POST', `/payroll-runs/${runId}/lock`, { token: checker })).data.error.code, 'ada_anomali_kritis')
     const anomalies = (await call('GET', `/payroll-runs/${runId}/anomalies`, { token: owner })).data.data
     for (const a of anomalies.filter((x: Data) => x.severity === 'kritis')) {
       assert.equal((await call('POST', `/payroll-anomalies/${a.id}/resolve`, { token: owner })).status, 204)
     }
     assert.equal((await call('GET', '/payslips/me', { token: budiToken })).data.data.length, 0) // belum dikunci
-    const locked = await call('POST', `/payroll-runs/${runId}/lock`, { token: owner })
+    const locked = await call('POST', `/payroll-runs/${runId}/lock`, { token: checker })
     assert.equal(locked.data.status, 'dikunci')
+    const journal = (await call('GET', `/payroll-runs/${runId}/journal`, { token: owner })).data.text.replace(/^\ufeff/, '').split('\r\n').slice(1)
+      .map((row: string) => row.split(','))
+    const debit = journal.reduce((t: number, r: string[]) => t + Number(r[1]), 0)
+    assert.ok(debit > 0)
+    assert.equal(debit, journal.reduce((t: number, r: string[]) => t + Number(r[2]), 0)) // jurnal seimbang
     assert.equal((await call('POST', `/payroll-runs/${runId}/calculate`, { token: owner })).status, 409)
 
     const bank = await call('GET', `/payroll-runs/${runId}/bank-file`, { token: owner })

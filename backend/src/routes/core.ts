@@ -17,6 +17,7 @@ export const companyRow = (row: Row) => ({
   payroll_cutoff_day: row.payroll_cutoff_day, umk: row.umk ?? null, jkk_rate: row.jkk_rate, late_grace_minutes: row.late_grace_minutes,
   wallet_enabled: row.wallet_enabled === 1, nonprofit_mode: row.nonprofit_mode === 1, ewa_limit_pct: row.ewa_limit_pct, ewa_fee: row.ewa_fee,
   donation_partners: JSON.parse(String(row.donation_partners ?? '[]')),
+  deduct_unpaid: row.deduct_unpaid === 1, face_liveness: row.face_liveness === 1,
 })
 
 const locationRow = (row: Row) => ({ id: row.id, name: row.name, address: row.address, lat: row.lat, lng: row.lng, radius_m: row.radius_m })
@@ -103,7 +104,13 @@ export const coreRoutes: Route[] = [
     method: 'PATCH', path: '/company', roles: ADMIN,
     async handler(c) {
       const data = pick(await body(c), ['name', 'payroll_cutoff_day', 'umk', 'jkk_rate', 'late_grace_minutes', 'npwp',
-        'wallet_enabled', 'nonprofit_mode', 'ewa_limit_pct', 'ewa_fee', 'donation_partners'])
+        'wallet_enabled', 'nonprofit_mode', 'ewa_limit_pct', 'ewa_fee', 'donation_partners', 'deduct_unpaid', 'face_liveness'])
+      // Potongan hari tanpa upah dan cek wajah mengubah hak karyawan: hanya Pemilik yang memutuskan.
+      for (const flag of ['deduct_unpaid', 'face_liveness']) {
+        if (data[flag] === undefined) continue
+        if (c.user.role !== 'owner') fail(403, 'dilarang', 'Hanya Pemilik yang bisa mengubah potongan hari tanpa upah dan cek wajah.')
+        data[flag] = bool(data[flag]) ? 1 : 0
+      }
       for (const flag of ['wallet_enabled', 'nonprofit_mode']) {
         if (data[flag] === undefined) continue
         if (c.user.role !== 'owner') fail(403, 'dilarang', 'Hanya Pemilik yang bisa menyalakan atau mematikan fitur Dompet dan Mode nirlaba.')

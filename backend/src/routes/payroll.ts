@@ -4,7 +4,7 @@ import { emit } from '../developer.ts'
 import { ADMIN, all, body, bool, fail, first, isAdmin, json, list, notFound, query, run, stmt } from '../http.ts'
 import { companyTotal, employeeTotal, type Bpjs } from '../rules/bpjs.ts'
 import { calculatePayslip, type PayItem } from '../rules/payroll.ts'
-import { isPeriod, periodBounds } from '../rules/time.ts'
+import { countWorkdays, eachDate, isPeriod, periodBounds } from '../rules/time.ts'
 import { notify, now, ownEmployeeId, ruleValue, usersOfEmployees } from '../shared.ts'
 import type { Ctx, Route, Row } from '../types.ts'
 
@@ -12,6 +12,7 @@ export const payrollRunRow = (r: Row) => ({
   id: r.id, period: r.period, status: r.status, employee_count: Number(r.employee_count), total_gross: Number(r.total_gross),
   total_net: Number(r.total_net), total_pph21: Number(r.total_pph21), total_bpjs_company: Number(r.total_bpjs_company),
   total_bpjs_employee: Number(r.total_bpjs_employee), anomalies_count: Number(r.anomalies_count ?? 0), created_at: r.created_at, locked_at: r.locked_at ?? null,
+  include_thr: bool(r.include_thr), calculated_by: r.calculated_by ?? null, calculated_by_name: r.calculated_by_name ?? null, locked_by: r.locked_by ?? null,
 })
 
 const payslipRow = (r: Row) => ({
@@ -21,7 +22,8 @@ const payslipRow = (r: Row) => ({
 
 const componentRow = (r: Row) => ({ id: r.id, name: r.name, kind: r.kind, taxable: bool(r.taxable), recurring: bool(r.recurring), code: r.code, bpjs_base: bool(r.bpjs_base), system: bool(r.system) })
 
-const RUN_SELECT = `SELECT r.*, (SELECT COUNT(*) FROM payroll_anomalies a WHERE a.run_id = r.id AND a.resolved = 0) anomalies_count FROM payroll_runs r`
+const RUN_SELECT = `SELECT r.*, (SELECT COUNT(*) FROM payroll_anomalies a WHERE a.run_id = r.id AND a.resolved = 0) anomalies_count,
+  (SELECT full_name FROM users u WHERE u.id = r.calculated_by) calculated_by_name FROM payroll_runs r`
 
 async function loadRun(c: Ctx, id: string) {
   return await first(c, `${RUN_SELECT} WHERE r.id = ? AND r.company_id = ?`, id, c.user.company_id) ?? notFound('Periode penggajian')
@@ -38,8 +40,24 @@ async function calculate(c: Ctx, pr: Row) {
   }
   const components = await all(c, 'SELECT * FROM pay_components WHERE company_id = ?', c.user.company_id)
   const byCode = new Map(components.map((p) => [p.code, String(p.id)]))
-  const system = { jht: byCode.get('BPJS_JHT')!, jp: byCode.get('BPJS_JP')!, kes: byCode.get('BPJS_KES')!, pph21: byCode.get('PPH21')! }
-  const employees = await all(c, "SELECT * FROM employees WHERE company_id = ? AND status IN ('aktif','cuti') AND join_date <= ? ORDER BY full_name", c.user.company_id, end)
+  const system = { jht: byCode.get('BPJS_JHT')!, jp: byCode.get('BPJS_JP')!, kes: byCode.get('BPJS_KES')!, pph21: byCode.get('PPH21')!, lembur: byCode.get('LEMBUR'), thr: byCode.get('THR') }
+  // Yang berhenti di periode ini tetap digaji untuk hari kerjanya, dan PPh 21-nya dihitung sebagai masa pajak terakhir.
+  const exits = await all(c, `SELECT employee_id, MAX(last_day) last_day FROM resignations WHERE company_id = ? AND status IN ('disetujui','selesai') AND last_day <= ? GROUP BY employee_id`,
+    c.user.company_id, end)
+  const exitBy = new Map(exits.map((x) => [x.employee_id, String(x.last_day)]))
+  const employees = (await all(c, `SELECT * FROM employees WHERE company_id = ? AND join_date <= ? AND (status IN ('aktif','cuti')
+    OR id IN (SELECT employee_id FROM resignations WHERE company_id = ? AND status IN ('disetujui','selesai') AND last_day BETWEEN ? AND ?)) ORDER BY full_name`,
+    c.user.company_id, end, c.user.company_id, start, end)).filter((e) => !exitBy.has(e.id) || exitBy.get(e.id)! >= start)
+  const holidays = new Set((await all(c, 'SELECT date FROM holidays WHERE company_id = ? AND date BETWEEN ? AND ?', c.user.company_id, start, end)).map((h) => String(h.date)))
+  const scheduleRows = await all(c, 'SELECT employee_id, date, is_off FROM schedules WHERE company_id = ? AND date BETWEEN ? AND ?', c.user.company_id, start, end)
+  const scheduleOf = (employeeId: unknown) => new Map(scheduleRows.filter((r) => r.employee_id === employeeId).map((r) => [String(r.date), bool(r.is_off)]))
+  const overtime = await all(c, "SELECT employee_id, date, minutes FROM overtime_requests WHERE company_id = ? AND status = 'disetujui' AND date BETWEEN ? AND ?", c.user.company_id, start, end)
+  const absent = await all(c, "SELECT employee_id, COUNT(*) n FROM attendance WHERE company_id = ? AND status = 'alpa' AND date BETWEEN ? AND ? GROUP BY employee_id", c.user.company_id, start, end)
+  const absentBy = new Map(absent.map((a) => [a.employee_id, Number(a.n)]))
+  const unpaidLeave = bool(company.deduct_unpaid) ? await all(c, `SELECT r.employee_id, r.start_date, r.end_date FROM leave_requests r JOIN leave_types t ON t.id = r.leave_type_id
+    WHERE r.company_id = ? AND r.status = 'disetujui' AND t.paid = 0 AND r.start_date <= ? AND r.end_date >= ?`, c.user.company_id, end, start) : []
+  const changed = await all(c, `SELECT id, bank_changed_at, pay_changed_at FROM employees WHERE company_id = ? AND (bank_changed_at >= ? OR pay_changed_at >= ?)`,
+    c.user.company_id, start, start)
   const items = await all(c, `SELECT i.employee_id, i.amount, p.id component_id, p.code, p.name, p.kind, p.taxable, p.recurring, p.bpjs_base
     FROM employee_pay_items i JOIN pay_components p ON p.id = i.component_id WHERE p.company_id = ? AND p.system = 0`, c.user.company_id)
   const history = await all(c, `SELECT s.employee_id, s.tax_gross, s.pph21, s.pension_employee FROM payslips s JOIN payroll_runs r ON r.id = s.run_id
@@ -68,7 +86,7 @@ async function calculate(c: Ctx, pr: Row) {
   for (const e of employees) {
     const slip = calculatePayslip({
       period,
-      employee: { employment_type: String(e.employment_type), ptkp_status: String(e.ptkp_status), join_date: String(e.join_date), has_bank_account: !!e.bank_account_enc },
+      employee: { employment_type: String(e.employment_type), ptkp_status: String(e.ptkp_status), join_date: String(e.join_date), has_bank_account: !!e.bank_account_enc, exit_date: exitBy.get(e.id) ?? null },
       items: [
         ...items.filter((i) => i.employee_id === e.id).map((i) => ({ ...i, taxable: bool(i.taxable), recurring: bool(i.recurring), bpjs_base: bool(i.bpjs_base), amount: Number(i.amount) }) as unknown as PayItem),
         ...claims.filter((k) => k.employee_id === e.id).map((k) => extra('REIMBURSE', `Reimbursement ${String(k.category)}`, 'pendapatan', Number(k.amount), 'Klaim yang sudah disetujui; penggantian biaya, tidak dikenai PPh 21.')),
@@ -78,7 +96,23 @@ async function calculate(c: Ctx, pr: Row) {
       history: history.filter((h) => h.employee_id === e.id).map((h) => ({ tax_gross: Number(h.tax_gross), pph21: Number(h.pph21), pension_employee: Number(h.pension_employee) })),
       previousNet: prevBy.get(e.id) ?? null,
       presentDays: presentBy.get(e.id) ?? 0,
+      overtime: overtime.filter((o) => o.employee_id === e.id).map((o) => {
+        const date = String(o.date)
+        const off = scheduleOf(e.id).get(date)
+        const weekday = new Date(date + 'T00:00:00Z').getUTCDay()
+        return { date, minutes: Number(o.minutes), rest_day: off ?? (weekday === 0 || weekday === 6 || holidays.has(date)) }
+      }),
+      unpaid: bool(company.deduct_unpaid) ? (() => {
+        const schedule = scheduleOf(e.id)
+        const leaveDays = unpaidLeave.filter((l) => l.employee_id === e.id)
+          .reduce((sum, l) => sum + countWorkdays(eachDate(String(l.start_date) > start ? String(l.start_date) : start, String(l.end_date) < end ? String(l.end_date) : end), holidays, schedule), 0)
+        return { days: (absentBy.get(e.id) ?? 0) + leaveDays, workdays: countWorkdays(eachDate(start, end), holidays, schedule) }
+      })() : null,
+      thr: bool(pr.include_thr),
     })
+    const change = changed.find((x) => x.id === e.id)
+    if (change?.bank_changed_at && String(change.bank_changed_at) >= start) slip.anomalies.push({ severity: 'peringatan', message: `Rekening bank diubah pada ${String(change.bank_changed_at).slice(0, 16).replace('T', ' ')}. Pastikan perubahan ini benar sebelum mengunci.` })
+    if (change?.pay_changed_at && String(change.pay_changed_at) >= start) slip.anomalies.push({ severity: 'peringatan', message: `Gaji tetap diubah pada ${String(change.pay_changed_at).slice(0, 16).replace('T', ' ')}. Pastikan perubahan ini disetujui.` })
     statements.push(stmt(c, `INSERT INTO payslips (id, company_id, run_id, employee_id, period, gross, net, pph21, ter_category, tax_gross, pension_employee, bpjs_json, lines_json)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, crypto.randomUUID(), c.user.company_id, pr.id, e.id, period, slip.gross, slip.net, slip.pph21,
       slip.ter_category, slip.tax_gross, slip.pension_employee, JSON.stringify(slip.bpjs), JSON.stringify(slip.lines)))
@@ -93,7 +127,7 @@ async function calculate(c: Ctx, pr: Row) {
   for (const k of claims) if (included.has(k.employee_id)) statements.push(stmt(c, 'UPDATE claims SET payroll_run_id = ? WHERE id = ?', pr.id, k.id))
   for (const i of installments) if (included.has(i.employee_id)) statements.push(stmt(c, 'UPDATE loan_installments SET payroll_run_id = ? WHERE loan_id = ? AND period = ?', pr.id, i.loan_id, i.period))
   statements.push(stmt(c, `UPDATE payroll_runs SET status = 'dihitung', employee_count = ?, total_gross = ?, total_net = ?, total_pph21 = ?,
-    total_bpjs_company = ?, total_bpjs_employee = ? WHERE id = ?`, employees.length, totals.gross, totals.net, totals.pph21, totals.company, totals.employee, pr.id))
+    total_bpjs_company = ?, total_bpjs_employee = ?, calculated_by = ? WHERE id = ?`, employees.length, totals.gross, totals.net, totals.pph21, totals.company, totals.employee, c.user.id, pr.id))
   await c.env.DB.batch(statements) // satu transaksi: semua tersimpan atau tidak sama sekali
 }
 
@@ -130,11 +164,11 @@ export const payrollRoutes: Route[] = [
   {
     method: 'POST', path: '/payroll-runs', roles: ADMIN,
     async handler(c) {
-      const { period } = await body(c)
+      const { period, include_thr: thr } = await body(c)
       if (!isPeriod(period)) fail(422, 'validasi', 'Periode harus berformat YYYY-MM.', { period: 'Contoh: 2026-12' })
       if (await first(c, 'SELECT id FROM payroll_runs WHERE company_id = ? AND period = ?', c.user.company_id, period)) fail(409, 'sudah_ada', 'Periode ini sudah tersedia.')
       const id = crypto.randomUUID()
-      await run(c, 'INSERT INTO payroll_runs (id, company_id, period, created_at) VALUES (?, ?, ?, ?)', id, c.user.company_id, period, now())
+      await run(c, 'INSERT INTO payroll_runs (id, company_id, period, include_thr, created_at) VALUES (?, ?, ?, ?, ?)', id, c.user.company_id, period, bool(thr) ? 1 : 0, now())
       return json(payrollRunRow(await loadRun(c, id)), 201)
     },
   },
@@ -152,10 +186,12 @@ export const payrollRoutes: Route[] = [
     async handler(c) {
       const pr = await loadRun(c, c.params.id)
       if (!['dihitung', 'ditinjau'].includes(String(pr.status))) fail(409, 'belum_dihitung', 'Hitung payroll sebelum mengunci.')
+      // Pemisahan tugas: yang menghitung tidak boleh mengunci sendiri. Organisasi dengan satu Admin HR meminta Pemilik menyetujui.
+      if (pr.calculated_by === c.user.id) fail(409, 'perlu_persetujuan_kedua', 'Payroll harus dikunci oleh orang lain (Pemilik atau Admin HR lain) dari yang menghitungnya.')
       const critical = await first(c, "SELECT COUNT(*) n FROM payroll_anomalies WHERE run_id = ? AND severity = 'kritis' AND resolved = 0", pr.id)
       if (Number(critical?.n) > 0) fail(409, 'ada_anomali_kritis', `Masih ada ${Number(critical!.n)} anomali kritis. Selesaikan dulu sebelum mengunci.`)
       await c.env.DB.batch([
-        stmt(c, "UPDATE payroll_runs SET status = 'dikunci', locked_at = ? WHERE id = ?", now(), pr.id),
+        stmt(c, "UPDATE payroll_runs SET status = 'dikunci', locked_at = ?, locked_by = ? WHERE id = ?", now(), c.user.id, pr.id),
         stmt(c, 'UPDATE claims SET paid = 1 WHERE payroll_run_id = ?', pr.id),
         stmt(c, 'UPDATE loan_installments SET paid = 1 WHERE payroll_run_id = ?', pr.id),
       ])
@@ -196,6 +232,44 @@ export const payrollRoutes: Route[] = [
       const own = slip.employee_id === c.user.employee_id && ['dikunci', 'dibayar'].includes(String(slip.run_status))
       if (!isAdmin(c) && !own) notFound('Slip gaji')
       return payslipRow(slip)
+    },
+  },
+  // Jurnal akuntansi satu periode terkunci (CSV): debit beban, kredit utang. Selalu seimbang.
+  {
+    method: 'GET', path: '/payroll-runs/:id/journal', roles: ADMIN,
+    async handler(c) {
+      const pr = await loadRun(c, c.params.id)
+      if (!['dikunci', 'dibayar'].includes(String(pr.status))) fail(409, 'belum_dikunci', 'Kunci periode sebelum membuat jurnal.')
+      const slips = await all(c, 'SELECT gross, net, pph21, bpjs_json, lines_json FROM payslips WHERE run_id = ?', pr.id)
+      const sum = { gross: 0, net: 0, pph21: 0, reimburse: 0, kasbon: 0, other: 0, tkCompany: 0, tkEmployee: 0, kesCompany: 0, kesEmployee: 0 }
+      for (const s of slips) {
+        const b = JSON.parse(String(s.bpjs_json)) as Bpjs
+        const lines = JSON.parse(String(s.lines_json)) as { name: string; kind: string; amount: number }[]
+        sum.gross += Number(s.gross); sum.net += Number(s.net); sum.pph21 += Number(s.pph21)
+        sum.tkCompany += b.jht_company + b.jkk + b.jkm + b.jp_company; sum.tkEmployee += b.jht_employee + b.jp_employee
+        sum.kesCompany += b.kes_company; sum.kesEmployee += b.kes_employee
+        for (const l of lines) {
+          if (l.kind === 'pendapatan' && l.name.startsWith('Reimbursement')) sum.reimburse += l.amount
+          if (l.kind === 'potongan' && l.name === 'Potongan kasbon') sum.kasbon += l.amount
+          else if (l.kind === 'potongan' && !l.name.startsWith('BPJS') && l.name !== 'PPh 21') sum.other += l.amount
+        }
+      }
+      const memo = `Payroll ${String(pr.period)}`
+      const rows: unknown[][] = [['Akun', 'Debit', 'Kredit', 'Keterangan'],
+        ['Beban gaji dan upah', sum.gross - sum.reimburse, 0, memo],
+        ['Beban reimbursement karyawan', sum.reimburse, 0, memo],
+        ['Beban BPJS Ketenagakerjaan (perusahaan)', sum.tkCompany, 0, memo],
+        ['Beban BPJS Kesehatan (perusahaan)', sum.kesCompany, 0, memo],
+        ['Utang PPh 21', 0, sum.pph21, memo],
+        ['Utang BPJS Ketenagakerjaan', 0, sum.tkCompany + sum.tkEmployee, memo],
+        ['Utang BPJS Kesehatan', 0, sum.kesCompany + sum.kesEmployee, memo],
+        ['Piutang karyawan (kasbon)', 0, sum.kasbon, memo],
+        ['Potongan lain', 0, sum.other, memo],
+        ['Utang gaji (transfer ke karyawan)', 0, sum.net, memo]]
+      const body = rows.filter((r, i) => i === 0 || Number(r[1]) !== 0 || Number(r[2]) !== 0)
+      return new Response('\ufeff' + csv(body), {
+        headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="jurnal-payroll-${String(pr.period)}.csv"`, 'Cache-Control': 'no-store' },
+      })
     },
   },
   {
