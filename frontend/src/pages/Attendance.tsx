@@ -1,3 +1,4 @@
+import { ApprovalTimeline } from '../components/ApprovalTimeline'
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Camera, LogIn, LogOut } from 'lucide-react'
@@ -165,7 +166,7 @@ export function Attendance({ employeeView = false }: { employeeView?: boolean })
         rows={data.map((item) => ({ id: item.id, cells: [
           employeeView ? date(item.date) : people.data?.data.find((person) => person.id === item.employee_id)?.full_name ?? '—',
           time(item.check_in_at), time(item.check_out_at), <Badge value={item.status} />,
-          <div className="actions">{!employeeView && <button onClick={() => setDetail(item.id)}>Detail</button>}{item.correction_status && <Badge value={item.correction_status} />}
+          <div className="actions">{!employeeView && <button onClick={() => setDetail(item.id)}>Detail</button>}{item.correction_status && <ApprovalTimeline tasks={[{id:item.id,step_order:1,status:item.correction_status}]}/>}
             {employeeView && item.correction_status !== 'diajukan' && <button onClick={() => setCorrection(item.id)}>Ajukan koreksi</button>}
             {!employeeView && (me.role === 'admin_hr' || me.role === 'manajer') && item.correction_status === 'diajukan' &&
               <><button disabled={edit.isPending} onClick={() => edit.mutate({ id: item.id, action: 'approve' })}>Setujui</button><button disabled={edit.isPending} onClick={() => edit.mutate({ id: item.id, action: 'reject' })}>Tolak</button></>}
