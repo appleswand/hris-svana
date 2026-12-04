@@ -1,4 +1,5 @@
 // Mesin alur persetujuan: memilih langkah dari alur aktif, membuat tugas satu per satu, menyelesaikan pengajuan.
+import { emit } from './developer.ts'
 import { all, fail, first, isAdmin, run } from './http.ts'
 import { kasbonPeriod } from './rules/labor.ts'
 import { jakartaDate } from './rules/time.ts'
@@ -108,6 +109,10 @@ async function finalize(c: Ctx, chain: Row, status: 'disetujui' | 'ditolak', not
   const table = SOURCE[type]
   if (type === 'cuti') {
     await run(c, 'UPDATE leave_requests SET status = ?, approver_id = ?, decided_at = ?, note = COALESCE(?, note) WHERE id = ?', status, c.user.id, now(), note, chain.request_id)
+    if (status === 'disetujui') {
+      const leave = (await first(c, 'SELECT employee_id, start_date, end_date FROM leave_requests WHERE id = ?', chain.request_id))!
+      await emit(c, 'leave.approved', { leave_request_id: chain.request_id, ...leave })
+    }
   } else if (table) {
     await run(c, `UPDATE ${table} SET status = ? WHERE id = ?`, status, chain.request_id)
   }

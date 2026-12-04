@@ -39,6 +39,7 @@ export const coreRoutes: Route[] = [
       const at = now()
       await c.env.DB.batch([
         stmt(c, 'INSERT INTO companies (id, name, created_at) VALUES (?, ?, ?)', companyId, data.company_name, at),
+        stmt(c, 'INSERT INTO entities (id, company_id, name, created_at) VALUES (?, ?, ?, ?)', companyId, companyId, data.company_name, at),
         ...DEFAULT_COMPONENTS.map((p) => stmt(c, 'INSERT INTO pay_components (id, company_id, code, name, kind, taxable, recurring, bpjs_base, system) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
           crypto.randomUUID(), companyId, p.code, p.name, p.kind, p.taxable ? 1 : 0, p.recurring ? 1 : 0, p.bpjs_base ? 1 : 0, p.system ? 1 : 0)),
         ...DEFAULT_LEAVE_TYPES.map((t) => stmt(c, 'INSERT INTO leave_types (id, company_id, name, requires_attachment, annual_quota, min_service_months) VALUES (?, ?, ?, ?, ?, ?)',
