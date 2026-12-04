@@ -22,7 +22,7 @@ export function Employees() {
   const me = useSession()
   const queryClient = useQueryClient()
   const units = useQuery({ queryKey: ['units'], queryFn: getUnits })
-  const query = useQuery({ queryKey: ['employees', search, unit, status, page], queryFn: () => getEmployees({ search, status, org_unit_id: unit, page }) })
+  const query = useQuery({ queryKey: ['employees', search, unit, status, employment, page], queryFn: () => getEmployees({ search, status, org_unit_id: unit, employment_type:employment, page }) })
   const [file, setFile] = useState<File>()
   const [confirm, setConfirm] = useState(false)
   const preview = useMutation({ mutationFn: previewEmployeeImport, onMutate: (file) => setFile(file) })
@@ -38,7 +38,7 @@ export function Employees() {
         <Field label="Cari karyawan"><div className="search"><Search size={17} /><input value={search} placeholder="Nama atau nomor karyawan" onChange={(e) => { setSearch(e.target.value); setPage(1) }} /></div></Field>
         <Field label="Unit kerja"><select value={unit} onChange={(e) => { setUnit(e.target.value); setPage(1) }}><option value="">Semua unit</option>{units.data?.data.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
         <Field label="Status"><select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}><option value="">Semua status</option><option value="aktif">Aktif</option><option value="cuti">Cuti</option><option value="resign">Mengundurkan diri</option><option value="phk">PHK</option></select></Field>
-        <Field label="Jenis kerja"><select value={employment} onChange={(e) => setEmployment(e.target.value)}><option value="">Semua jenis</option>{['PKWTT','PKWT','harian','magang','relawan'].map((value) => <option key={value}>{value}</option>)}</select></Field>
+        <Field label="Jenis kerja"><select value={employment} onChange={(e) => {setPage(1);setEmployment(e.target.value)}}><option value="">Semua jenis</option>{['PKWTT','PKWT','harian','magang','relawan'].map((value) => <option key={value}>{value}</option>)}</select></Field>
         {me.role === 'admin_hr' && <label className="button upload"><Upload size={17} /> {importer.isPending ? 'Mengimpor…' : 'Impor Excel'}<input aria-label="Impor Excel" type="file" accept=".xlsx" disabled={importer.isPending || preview.isPending} onChange={(e) => {
           const file = e.target.files?.[0]
           if (file) { importer.reset(); preview.mutate(file) }
@@ -58,7 +58,7 @@ export function Employees() {
       {importer.error && <Failure error={importer.error} />}
       {importer.isSuccess && <p role="status">Impor selesai.</p>}
       <Data query={units}>{({ data: unitRows }) => <Data query={query}>{({ data, meta }) => <>
-        <DataTable rows={data.filter((item) => !employment || item.employment_type === employment)} name="karyawan.csv" empty="Karyawan tidak ditemukan" action={add} columns={[
+        <DataTable serverPage rows={data} name="karyawan.csv" empty="Karyawan tidak ditemukan" action={add} columns={[
           { title: 'Karyawan', value: (item) => item.full_name, render: (item) => <div className="person"><span className="avatar">{initials(item.full_name)}</span><span><strong>{item.full_name}</strong><small>{item.employee_no}</small></span></div> },
           { title: 'Unit kerja', value: (item) => unitRows.find((entry) => entry.id === item.org_unit_id)?.name ?? '—' },
           { title: 'Hubungan kerja', value: (item) => item.employment_type },

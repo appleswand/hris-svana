@@ -3,7 +3,7 @@ import type { Employee } from '../types'
 import { endpoint, list, params } from './client'
 
 export interface EmployeeFilters {
-  search?: string; org_unit_id?: string; status?: string; page?: number;
+  search?: string; org_unit_id?: string; status?: string; employment_type?: string; page?: number;
 }
 
 export type EmployeeInput = Pick<Employee, 'employee_no' | 'full_name' | 'email' | 'phone_wa' |
@@ -14,6 +14,7 @@ export function getEmployees(filters: EmployeeFilters = {}) {
   return endpoint(`/employees${params({ ...filters })}`, () => list(employees.filter((employee) =>
     (!filters.search || `${employee.full_name} ${employee.employee_no}`.toLowerCase().includes(filters.search.toLowerCase())) &&
     (!filters.org_unit_id || employee.org_unit_id === filters.org_unit_id) &&
+    (!filters.employment_type || employee.employment_type === filters.employment_type) &&
     (!filters.status || employee.status === filters.status),
   ), filters.page))
 }
