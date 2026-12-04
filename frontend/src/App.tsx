@@ -1,0 +1,138 @@
+import { useState } from 'react'
+import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Bell, CalendarDays, ChevronDown, ChevronRight, ClipboardCheck, Clock3, FileClock, FileText, House, LayoutDashboard, LogOut, MapPin, Menu, Moon, Network, Search, Settings, Sun, UserRound, Users, Wallet } from 'lucide-react'
+import { getMe, roles } from './api/session'
+import { getEmployees } from './api/employees'
+import { getNotifications, readNotification } from './api/notifications'
+import { SessionContext, useSession } from './components/session'
+import { Data, Empty, Failure, Loading, initials } from './components/ui'
+import { Login } from './pages/Login'
+import { AdminDashboard, EmployeeHome } from './pages/Dashboard'
+import { Contracts, EmployeeDetail, Employees } from './pages/People'
+import { Attendance } from './pages/Attendance'
+import { Leave } from './pages/Leave'
+import { Locations, Schedule } from './pages/Schedule'
+import { PayComponents, Payroll, Payslips, Reports } from './pages/Payroll'
+import { CompanySettings, Organization, Profile } from './pages/Organization'
+
+const adminLinks = [
+  { path: '', title: 'Ringkasan', icon: LayoutDashboard, group: 'Utama' },
+  { path: 'karyawan', title: 'Karyawan', icon: Users, group: 'Organisasi' },
+  { path: 'struktur', title: 'Struktur organisasi', icon: Network, group: 'Organisasi' },
+  { path: 'kontrak', title: 'Kontrak kerja', icon: FileClock, group: 'Organisasi' },
+  { path: 'lokasi', title: 'Lokasi kerja', icon: MapPin, group: 'Organisasi' },
+  { path: 'jadwal', title: 'Jadwal dan sif', icon: CalendarDays, group: 'Operasional' },
+  { path: 'kehadiran', title: 'Kehadiran', icon: Clock3, group: 'Operasional' },
+  { path: 'cuti', title: 'Cuti dan izin', icon: ClipboardCheck, group: 'Operasional' },
+  { path: 'penggajian', title: 'Penggajian', icon: Wallet, group: 'Keuangan', restricted: true },
+  { path: 'komponen-gaji', title: 'Komponen gaji', icon: FileText, group: 'Keuangan', restricted: true },
+  { path: 'laporan', title: 'Laporan', icon: FileText, group: 'Keuangan', restricted: true },
+  { path: 'pengaturan', title: 'Pengaturan', icon: Settings, group: 'Keuangan', restricted: true },
+]
+const appLinks = [
+  { path: '', title: 'Beranda', icon: House },
+  { path: 'kehadiran', title: 'Absen', icon: Clock3 },
+  { path: 'cuti', title: 'Pengajuan', icon: ClipboardCheck },
+  { path: 'slip-gaji', title: 'Slip', icon: Wallet },
+  { path: 'profil', title: 'Profil', icon: UserRound },
+]
+
+function Notices() {
+  const query = useQuery({ queryKey: ['notifications'], queryFn: getNotifications })
+  const client = useQueryClient()
+  const read = useMutation({ mutationFn: readNotification, onSuccess: () => client.invalidateQueries({ queryKey: ['notifications'] }) })
+  return <details className="popup"><summary className="icon-button" aria-label="Notifikasi"><Bell size={20} />{query.data?.data.some((item) => !item.read) && <i className="dot" />}</summary>
+    <div className="popover panel section"><h2>Notifikasi</h2>{read.error && <Failure error={read.error} />}
+      <Data query={query}>{({ data }) => data.length ? data.map((item) => <div className="notice" key={item.id}>
+        <strong>{item.link?.startsWith('/app/') && !item.link.startsWith('//') ? <Link to={item.link}>{item.title}</Link> : item.title}</strong><p>{item.body}</p>
+        {!item.read && <button disabled={read.isPending} onClick={() => read.mutate(item.id)}>Tandai dibaca</button>}
+      </div>) : <Empty title="Tidak ada notifikasi" />}</Data>
+    </div>
+  </details>
+}
+
+function GlobalSearch() {
+  const [value, setValue] = useState('')
+  const navigate = useNavigate()
+  const query = useQuery({ queryKey: ['global-search', value], queryFn: () => getEmployees({ search: value.trim() }), enabled: value.trim().length >= 2 })
+  return <div className="global-search">
+    <form onSubmit={(e) => { e.preventDefault(); if (value.trim()) navigate('/admin/karyawan/' + (query.data?.data[0]?.id ?? '')); setValue('') }}>
+      <div className="search"><Search size={18} /><input value={value} onChange={(e) => setValue(e.target.value)} placeholder="Cari karyawan…" aria-label="Cari karyawan" onKeyDown={(e) => { if (e.key === 'Escape') setValue('') }} /></div>
+    </form>
+    {value.trim().length >= 2 && <div className="popover panel section"><Data query={query}>{({ data }) => data.length ? data.slice(0, 5).map((item) => <Link className="search-result" key={item.id} to={`/admin/karyawan/${item.id}`} onClick={() => setValue('')}>{item.full_name} <small>{item.employee_no}</small></Link>) : <Empty title="Karyawan tidak ditemukan" />}</Data></div>}
+  </div>
+}
+
+function Layout({ mobile, logout }: { mobile?: boolean; logout: () => void }) {
+  const me = useSession()
+  const [collapsed, setCollapsed] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const [dark, setDark] = useState(() => localStorage.getItem('svana_theme') === 'gelap')
+  const path = useLocation().pathname.split('/')[2] ?? ''
+  const links = adminLinks.filter((item) => !item.restricted || me.role !== 'manajer')
+  const active = links.find((item) => item.path === path)
+  function toggleTheme() {
+    document.documentElement.dataset.theme = dark ? 'terang' : 'gelap'
+    localStorage.setItem('svana_theme', dark ? 'terang' : 'gelap')
+    setDark(!dark)
+  }
+  const themeToggle = <button className="icon-button" onClick={toggleTheme} aria-label={dark ? 'Gunakan tema terang' : 'Gunakan tema gelap'}>{dark ? <Sun size={19} /> : <Moon size={19} />}</button>
+  return <div className={mobile ? 'employee-shell' : `admin-shell ${collapsed ? 'collapsed' : ''}`}>
+    <a className="skip" href="#main">Lewati ke konten</a>
+    {!mobile && <aside className={`sidebar ${expanded ? 'expanded' : ''}`}>
+      <Link className="brand" to="/admin" onClick={() => setExpanded(false)}><img src="/icon-192.png" alt="" /><span>SVANA<small>Ruang kerja HR</small></span></Link>
+      <nav aria-label="Menu admin">{[...new Set(links.map((item) => item.group))].map((group) => <div className="nav-group" key={group}><p>{group}</p>
+        {links.filter((item) => item.group === group).map(({ path, title, icon: Icon }) => <NavLink key={path} end={!path} aria-label={title} title={title} to={path ? `/admin/${path}` : '/admin'} onClick={() => setExpanded(false)}><Icon size={19} /><span>{title}</span></NavLink>)}
+      </div>)}</nav>
+      <div className="sidebar-footer"><img src="/vana.png" alt="" /><span><strong>Vana</strong><small>Asisten Svana</small></span></div>
+    </aside>}
+    <header className="topbar">
+      {mobile ? <Link to="/app" className="brand"><img src="/icon-192.png" alt="" /><span>SVANA</span></Link> : <>
+        <button className="icon-button desktop-toggle" aria-label={collapsed ? 'Bentangkan sidebar' : 'Ciutkan sidebar'} onClick={() => setCollapsed(!collapsed)}><Menu size={20} /></button>
+        <button className="icon-button mobile-toggle" aria-label="Menu admin" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><Menu size={20} /></button>
+        <GlobalSearch />
+      </>}
+      <div className="top-actions">{themeToggle}<Notices />{!mobile && <details className="popup"><summary className="profile-menu"><span className="avatar">{initials(me.full_name)}</span><span><strong>{me.full_name}</strong><small>{roles[me.role]}</small></span><ChevronDown size={16} /></summary>
+        <div className="popover panel profile-options"><button onClick={logout}><LogOut size={17} /> Keluar</button></div>
+      </details>}</div>
+    </header>
+    <main id="main" className="content">
+      {!mobile && <nav className="breadcrumb" aria-label="Breadcrumb"><Link to="/admin">Admin</Link><ChevronRight size={14} /><span aria-current="page">{active?.title ?? 'Ringkasan'}</span></nav>}
+      <Outlet />
+    </main>
+    {mobile && <nav className="bottom-nav" aria-label="Menu karyawan">{appLinks.map(({ path, title, icon: Icon }) => <NavLink key={path} end={!path} to={path ? `/app/${path}` : '/app'}><Icon size={21} /><span>{title}</span></NavLink>)}</nav>}
+  </div>
+}
+
+function Session() {
+  const navigate = useNavigate()
+  const client = useQueryClient()
+  const [token, setToken] = useState(() => localStorage.getItem('hris_token'))
+  const query = useQuery({ queryKey: ['session', token], queryFn: getMe, enabled: !!token, retry: false })
+  function login(value: string) { localStorage.setItem('hris_token', value); setToken(value); navigate('/', { replace: true }) }
+  function logout() { localStorage.removeItem('hris_token'); setToken(null); client.clear(); navigate('/login', { replace: true }) }
+  if (!token) return <Login onLogin={login} />
+  if (query.isPending) return <main className="section"><Loading /></main>
+  if (query.error) return <main className="section"><Failure error={query.error} retry={() => void query.refetch()} /><button onClick={logout}>Kembali ke halaman masuk</button></main>
+  const me = query.data
+  const home = me.role === 'karyawan' ? '/app' : '/admin'
+  return <SessionContext.Provider value={me}><Routes>
+    <Route path="/admin" element={me.role !== 'karyawan' ? <Layout logout={logout} /> : <Navigate replace to={home} />}>
+      <Route index element={<AdminDashboard />} /><Route path="karyawan" element={<Employees />} /><Route path="karyawan/:id" element={<EmployeeDetail />} />
+      <Route path="struktur" element={<Organization />} /><Route path="kontrak" element={<Contracts />} /><Route path="lokasi" element={<Locations />} />
+      <Route path="jadwal" element={<Schedule />} /><Route path="kehadiran" element={<Attendance />} /><Route path="cuti" element={<Leave />} />
+      {me.role !== 'manajer' && <>
+        <Route path="penggajian" element={<Payroll />} /><Route path="komponen-gaji" element={<PayComponents />} />
+        <Route path="laporan" element={<Reports />} /><Route path="pengaturan" element={<CompanySettings />} />
+      </>}
+    </Route>
+    <Route path="/app" element={me.role === 'karyawan' ? <Layout mobile logout={logout} /> : <Navigate replace to={home} />}>
+      <Route index element={<EmployeeHome />} /><Route path="kehadiran" element={<Attendance employeeView />} /><Route path="cuti" element={<Leave employeeView />} />
+      <Route path="jadwal" element={<Schedule employeeView />} /><Route path="slip-gaji" element={<Payslips />} /><Route path="profil" element={<Profile logout={logout} />} />
+    </Route>
+    <Route path="*" element={<Navigate replace to={home} />} />
+  </Routes></SessionContext.Provider>
+}
+
+export function App() { return <BrowserRouter><Session /></BrowserRouter> }
