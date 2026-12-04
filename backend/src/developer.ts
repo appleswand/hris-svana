@@ -9,6 +9,8 @@ export const API_SCOPES: Record<string, RegExp> = {
   'employees.read': /^\/(employees(\/[^/]+)?|org-units|positions|locations|entities)$/,
   'attendance.read': /^\/(attendance|leave-requests)$/,
   'payroll.read': /^\/payroll-runs(\/[^/]+\/payslips)?$/,
+  // Perangkat kiosk di kantor: hanya boleh mengambil kode QR absen.
+  kiosk: /^\/kiosk\/code$/,
 }
 
 // notification.created membawa nomor WhatsApp dan email penerima, agar layanan seperti Fonnte, Zapier, atau n8n bisa meneruskannya.

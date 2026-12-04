@@ -47,6 +47,8 @@ const Taxes = lazy(() => import('./pages/phase2/Operations').then((module) => ({
 const Documents = lazy(() => import('./pages/phase2/Operations').then((module) => ({ default: module.Documents })))
 const Team = lazy(() => import('./pages/phase2/Team').then((module) => ({ default: module.Team })))
 
+const Kiosk=lazy(()=>import('./pages/Kiosk').then(m=>({default:m.Kiosk})))
+const QrAttendance=lazy(()=>import('./pages/Kiosk').then(m=>({default:m.QrAttendance})))
 const Vana=lazy(()=>import('./pages/phase3/Vana').then(module=>({default:module.Vana})))
 const VanaPanel=lazy(()=>import('./pages/phase3/Vana').then(module=>({default:module.VanaPanel})))
 const Radar=lazy(()=>import('./pages/phase3/Performance').then(module=>({default:module.Radar})))
@@ -212,7 +214,8 @@ function Session() {
   const client = useQueryClient()
   const [token, setToken] = useState(() => localStorage.getItem('hris_token'))
   const query = useQuery({ queryKey: ['session', token], queryFn: getMe, enabled: !!token, retry: false })
-  function login(value: string) { localStorage.setItem('hris_token', value); setToken(value); navigate('/', { replace: true }) }
+  // Tetap di alamat yang dibuka (mis. tautan QR absen), bukan selalu ke beranda.
+  function login(value: string) { localStorage.setItem('hris_token', value); setToken(value); navigate(window.location.pathname + window.location.search, { replace: true }) }
   function logout() { void logoutSession(); localStorage.removeItem('hris_token'); setToken(null); client.clear(); navigate('/login', { replace: true }) }
   if (!token) return <Login onLogin={login} />
   if (query.isPending) return <main className="section"><Loading /></main>
@@ -221,6 +224,7 @@ function Session() {
   if (me.must_change_password) return <ForcePasswordChange me={me} logout={logout} onDone={() => void query.refetch()} />
   const home = me.role === 'karyawan' ? '/app' : '/admin'
   return <SessionContext.Provider value={me}><AttendanceSync /><Routes>
+    {!['karyawan','manajer'].includes(me.role) && <Route path="/app/absen-qr" element={<main className="content"><QrAttendance /></main>} />}
     <Route path="/admin" element={me.role !== 'karyawan' ? <Layout logout={logout} /> : <Navigate replace to={home} />}>
       {me.role!=="manajer"&&<><Route path="konsolidasi" element={<Consolidation/>}/><Route path="analitik" element={<Analytics/>}/></>}
       {me.role==="admin_hr"&&<><Route path="integrasi" element={<Integrations/>}/><Route path="peran" element={<Roles/>}/><Route path="audit" element={<Audit/>}/><Route path="privasi" element={<Privacy/>}/><Route path="sso" element={<Sso/>}/><Route path="branding" element={<Brand/>}/><Route path="pengembang" element={<Developer/>}/></>}
@@ -245,7 +249,7 @@ function Session() {
       </>}
     </Route>
     <Route path="/app" element={['karyawan','manajer'].includes(me.role) ? <Layout mobile logout={logout} /> : <Navigate replace to={home} />}>
-      <Route path="privasi" element={<Privacy personal/>}/><Route path="vana" element={<Vana/>}/><Route path="laporan" element={<DailyReports/>}/><Route path="kpi" element={<MyKpi/>}/><Route path="belajar" element={<Learning/>}/><Route path="engagement" element={<Engagement/>}/><Route path="dompet" element={<FeatureGate flag="wallet_enabled" home="/app"><WalletPage/></FeatureGate>}/>
+      <Route path="privasi" element={<Privacy personal/>}/><Route path="vana" element={<Vana/>}/><Route path="laporan" element={<DailyReports/>}/><Route path="kpi" element={<MyKpi/>}/><Route path="absen-qr" element={<QrAttendance/>}/><Route path="belajar" element={<Learning/>}/><Route path="engagement" element={<Engagement/>}/><Route path="dompet" element={<FeatureGate flag="wallet_enabled" home="/app"><WalletPage/></FeatureGate>}/>
       <Route index element={<EmployeeHome />} /><Route path="kehadiran" element={<Attendance employeeView />} /><Route path="cuti" element={<Leave employeeView />} />
       <Route path="layanan" element={<EmployeeRequests />} /><Route path="onboarding" element={<Onboarding personal />} /><Route path="offboarding" element={<Offboarding personal />} /><Route path="dokumen" element={<Documents personal />} />
       {me.role === 'manajer' && <Route path="tim" element={<Team />} />}
@@ -255,4 +259,4 @@ function Session() {
   </Routes></SessionContext.Provider>
 }
 
-export function App() { return <BrowserRouter><Suspense fallback={<Loading />}><Routes><Route path="/karier/:jobId?" element={<Careers />} /><Route path="*" element={<Session />} /></Routes></Suspense></BrowserRouter> }
+export function App() { return <BrowserRouter><Suspense fallback={<Loading />}><Routes><Route path="/karier/:jobId?" element={<Careers />} /><Route path="/kiosk" element={<Kiosk />} /><Route path="*" element={<Session />} /></Routes></Suspense></BrowserRouter> }

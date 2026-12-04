@@ -146,3 +146,7 @@ it('membuka validasi laporan harian untuk admin',async()=>{
  visit('/admin/laporan-harian','admin_hr')
  expect(await screen.findByRole('heading',{name:'Laporan harian',level:1})).toBeVisible()
 })
+it('menampilkan layar kiosk yang belum disiapkan',async()=>{
+ visit('/kiosk')
+ expect(await screen.findByRole('heading',{name:'Kiosk belum disiapkan'})).toBeVisible()
+})

@@ -33,3 +33,11 @@ it('absen bertanda, cuti tanpa upah, kebijakan Pemilik, THR', async () => {
   expect((await saveOwnerPolicy({ deduct_unpaid: true })).deduct_unpaid).toBe(true)
   expect((await createPayroll({ period: '2027-03', include_thr: true })).include_thr).toBe(true)
 })
+
+it('kode kiosk dan absen QR versi demo', async () => {
+  const { getKioskCode, attendWithQr } = await import('./kiosk')
+  const code = await getKioskCode('sv_demo', 'lokasi-1')
+  expect(code.code.startsWith('lokasi-1.')).toBe(true)
+  expect((await attendWithQr(code.code)).check_in_method).toBe('kiosk')
+  await expect(attendWithQr('salah')).rejects.toThrow()
+})
