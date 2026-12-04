@@ -61,3 +61,29 @@ it('membatasi penggajian untuk manajer', async () => {
   expect(await screen.findByRole('heading', { name: 'Ringkasan HR' })).toBeVisible()
   expect(screen.queryByRole('link', { name: 'Penggajian' })).not.toBeInTheDocument()
 })
+
+it.each([
+  ['/admin/alur','Alur persetujuan'], ['/admin/persetujuan','Kotak masuk persetujuan'], ['/admin/lembur','Rekap lembur'],
+  ['/admin/rekrutmen','Rekrutmen'], ['/admin/onboarding','Onboarding karyawan'], ['/admin/klaim','Reimbursement dan kasbon'],
+  ['/admin/aset','Inventaris aset'], ['/admin/offboarding','Offboarding'], ['/admin/pajak','Ekspor Coretax'], ['/admin/dokumen','Dokumen dan tanda tangan'],
+])('merender layanan HR %s', async (path,title) => {
+  visit(path,'admin_hr')
+  expect(await screen.findByRole('heading',{name:title,level:1})).toBeVisible()
+})
+
+it.each([
+  ['/app/layanan','Pengajuan karyawan'], ['/app/onboarding','Onboarding Anda'], ['/app/offboarding','Offboarding Anda'], ['/app/dokumen','Tanda tangan Anda'],
+])('merender layanan mandiri %s', async (path,title) => {
+  visit(path,'karyawan')
+  expect(await screen.findByRole('heading',{name:title,level:1})).toBeVisible()
+})
+
+it('membuka karier tanpa sesi', async () => {
+  visit('/karier')
+  expect(await screen.findByRole('link',{name:'Lihat lowongan'})).toBeVisible()
+})
+it('membuka tim dari aplikasi manajer',async () => {
+  visit('/app/tim','manajer')
+  expect(await screen.findByRole('heading',{name:'Tim Anda'})).toBeVisible()
+  expect(screen.getByRole('navigation',{name:'Menu karyawan'}).querySelectorAll('a')).toHaveLength(6)
+})

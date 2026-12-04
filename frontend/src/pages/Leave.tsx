@@ -1,3 +1,4 @@
+import { ApprovalTimeline } from '../components/ApprovalTimeline'
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { addDays, format, parseISO } from 'date-fns'
@@ -6,7 +7,7 @@ import { Plus } from 'lucide-react'
 import { getEmployees } from '../api/employees'
 import { createLeave, decideLeave, getBalances, getLeaves, getLeaveTypes, type LeaveInput } from '../api/leave'
 import { useSession } from '../components/session'
-import { Badge, Data, Empty, Failure, Field, Heading, Table } from '../components/ui'
+import { Data, Empty, Failure, Field, Heading, Table } from '../components/ui'
 import { date, localToday } from '../format'
 
 export function Leave({ employeeView = false }: { employeeView?: boolean }) {
@@ -118,7 +119,7 @@ export function Leave({ employeeView = false }: { employeeView?: boolean }) {
           ...canDecide ? [item.status === 'menunggu' && <label className="check"><input aria-label={`Pilih pengajuan ${item.reason}`} type="checkbox" checked={selected.includes(item.id)} onChange={() => select(item.id)} /></label>] : [],
           employeeView ? types.data?.data.find((entry) => entry.id === item.leave_type_id)?.name ?? '—'
             : <div className="stack"><strong>{people.data?.data.find((entry) => entry.id === item.employee_id)?.full_name ?? '—'}</strong><small>{item.reason}</small>{item.attachment_url && <a href={item.attachment_url} target="_blank" rel="noreferrer">Lihat lampiran</a>}</div>,
-          date(item.start_date), date(item.end_date), item.days, <Badge value={item.status} />,
+          date(item.start_date), date(item.end_date), item.days, <ApprovalTimeline tasks={[{id:item.id,step_order:1,status:item.status}]}/>,
           item.status === 'menunggu' && <div className="actions">
             {employeeView ? <button disabled={decide.isPending} onClick={() => setDecision({ ids: [item.id], action: 'cancel' })}>Batalkan</button>
               : (me.role === 'admin_hr' || me.role === 'manajer') && <>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, CalendarDays, ChevronDown, ChevronRight, ClipboardCheck, Clock3, FileClock, FileText, House, LayoutDashboard, LogOut, MapPin, Menu, Moon, Network, Search, Settings, Sun, UserRound, Users, Wallet } from 'lucide-react'
@@ -17,6 +17,20 @@ import { Locations, Schedule } from './pages/Schedule'
 import { PayComponents, Payroll, Payslips, Reports } from './pages/Payroll'
 import { CompanySettings, Organization, Profile } from './pages/Organization'
 
+const Flows = lazy(() => import('./pages/phase2/Approvals').then((module) => ({ default: module.Flows })))
+const Inbox = lazy(() => import('./pages/phase2/Approvals').then((module) => ({ default: module.Inbox })))
+const Recruitment = lazy(() => import('./pages/phase2/Recruitment').then((module) => ({ default: module.Recruitment })))
+const Careers = lazy(() => import('./pages/phase2/Recruitment').then((module) => ({ default: module.Careers })))
+const EmployeeRequests = lazy(() => import('./pages/phase2/Requests').then((module) => ({ default: module.EmployeeRequests })))
+const Overtime = lazy(() => import('./pages/phase2/Requests').then((module) => ({ default: module.Overtime })))
+const Finance = lazy(() => import('./pages/phase2/Requests').then((module) => ({ default: module.Finance })))
+const Assets = lazy(() => import('./pages/phase2/Operations').then((module) => ({ default: module.Assets })))
+const Onboarding = lazy(() => import('./pages/phase2/Operations').then((module) => ({ default: module.Onboarding })))
+const Offboarding = lazy(() => import('./pages/phase2/Operations').then((module) => ({ default: module.Offboarding })))
+const Taxes = lazy(() => import('./pages/phase2/Operations').then((module) => ({ default: module.Taxes })))
+const Documents = lazy(() => import('./pages/phase2/Operations').then((module) => ({ default: module.Documents })))
+const Team = lazy(() => import('./pages/phase2/Team').then((module) => ({ default: module.Team })))
+
 const adminLinks = [
   { path: '', title: 'Ringkasan', icon: LayoutDashboard, group: 'Utama' },
   { path: 'karyawan', title: 'Karyawan', icon: Users, group: 'Organisasi' },
@@ -30,6 +44,16 @@ const adminLinks = [
   { path: 'komponen-gaji', title: 'Komponen gaji', icon: FileText, group: 'Keuangan', restricted: true },
   { path: 'laporan', title: 'Laporan', icon: FileText, group: 'Keuangan', restricted: true },
   { path: 'pengaturan', title: 'Pengaturan', icon: Settings, group: 'Keuangan', restricted: true },
+  { path: 'alur', title: 'Alur persetujuan', icon: Network, group: 'Layanan HR', restricted: true, phase2: true },
+  { path: 'persetujuan', title: 'Kotak masuk persetujuan', icon: ClipboardCheck, group: 'Layanan HR', restricted: false, phase2: true },
+  { path: 'lembur', title: 'Rekap lembur', icon: Clock3, group: 'Layanan HR', restricted: false, phase2: true },
+  { path: 'rekrutmen', title: 'Rekrutmen', icon: Users, group: 'Layanan HR', restricted: true, phase2: true },
+  { path: 'onboarding', title: 'Onboarding', icon: UserRound, group: 'Layanan HR', restricted: true, phase2: true },
+  { path: 'klaim', title: 'Reimbursement dan kasbon', icon: Wallet, group: 'Layanan HR', restricted: true, phase2: true },
+  { path: 'aset', title: 'Inventaris aset', icon: FileText, group: 'Layanan HR', restricted: true, phase2: true },
+  { path: 'offboarding', title: 'Offboarding', icon: LogOut, group: 'Layanan HR', restricted: true, phase2: true },
+  { path: 'pajak', title: 'Ekspor Coretax', icon: FileText, group: 'Layanan HR', restricted: true, phase2: true },
+  { path: 'dokumen', title: 'Dokumen dan tanda tangan', icon: FileText, group: 'Layanan HR', restricted: true, phase2: true },
 ]
 const appLinks = [
   { path: '', title: 'Beranda', icon: House },
@@ -71,7 +95,7 @@ function Layout({ mobile, logout }: { mobile?: boolean; logout: () => void }) {
   const [expanded, setExpanded] = useState(false)
   const [dark, setDark] = useState(() => localStorage.getItem('svana_theme') === 'gelap')
   const path = useLocation().pathname.split('/')[2] ?? ''
-  const links = adminLinks.filter((item) => !item.restricted || me.role !== 'manajer')
+  const links = adminLinks.filter((item) => (!item.restricted || me.role !== 'manajer') && (!item.phase2 || me.role !== 'owner' || ['pajak','persetujuan','lembur'].includes(item.path)))
   const active = links.find((item) => item.path === path)
   function toggleTheme() {
     document.documentElement.dataset.theme = dark ? 'terang' : 'gelap'
@@ -94,15 +118,16 @@ function Layout({ mobile, logout }: { mobile?: boolean; logout: () => void }) {
         <button className="icon-button mobile-toggle" aria-label="Menu admin" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><Menu size={20} /></button>
         <GlobalSearch />
       </>}
+      {!mobile && me.role === 'manajer' && <Link className="arrow-link" to="/app/tim">Tim saya</Link>}
       <div className="top-actions">{themeToggle}<Notices />{!mobile && <details className="popup"><summary className="profile-menu"><span className="avatar">{initials(me.full_name)}</span><span><strong>{me.full_name}</strong><small>{roles[me.role]}</small></span><ChevronDown size={16} /></summary>
         <div className="popover panel profile-options"><button onClick={logout}><LogOut size={17} /> Keluar</button></div>
       </details>}</div>
     </header>
     <main id="main" className="content">
       {!mobile && <nav className="breadcrumb" aria-label="Breadcrumb"><Link to="/admin">Admin</Link><ChevronRight size={14} /><span aria-current="page">{active?.title ?? 'Ringkasan'}</span></nav>}
-      <Outlet />
+      <Suspense fallback={<Loading />}><Outlet /></Suspense>
     </main>
-    {mobile && <nav className="bottom-nav" aria-label="Menu karyawan">{appLinks.map(({ path, title, icon: Icon }) => <NavLink key={path} end={!path} to={path ? `/app/${path}` : '/app'}><Icon size={21} /><span>{title}</span></NavLink>)}</nav>}
+    {mobile && <nav className="bottom-nav" aria-label="Menu karyawan">{(me.role === 'manajer' ? [...appLinks, { path: 'tim', title: 'Tim', icon: Users }] : appLinks).map(({ path, title, icon: Icon }) => <NavLink key={path} end={!path} to={path ? `/app/${path}` : '/app'}><Icon size={21} /><span>{title}</span></NavLink>)}</nav>}
   </div>
 }
 
@@ -142,17 +167,29 @@ function Session() {
       <Route index element={<AdminDashboard />} /><Route path="karyawan" element={<Employees />} /><Route path="karyawan/:id" element={<EmployeeDetail />} />
       <Route path="struktur" element={<Organization />} /><Route path="kontrak" element={<Contracts />} /><Route path="lokasi" element={<Locations />} />
       <Route path="jadwal" element={<Schedule />} /><Route path="kehadiran" element={<Attendance />} /><Route path="cuti" element={<Leave />} />
+      {me.role === 'admin_hr' && <Route path="alur" element={<Flows />} />}
+      {me.role !== 'karyawan' && <Route path="persetujuan" element={<Inbox />} />}
+      {me.role !== 'karyawan' && <Route path="lembur" element={<Overtime />} />}
+      {me.role === 'admin_hr' && <Route path="rekrutmen" element={<Recruitment />} />}
+      {me.role === 'admin_hr' && <Route path="onboarding" element={<Onboarding />} />}
+      {me.role === 'admin_hr' && <Route path="klaim" element={<Finance />} />}
+      {me.role === 'admin_hr' && <Route path="aset" element={<Assets />} />}
+      {me.role === 'admin_hr' && <Route path="offboarding" element={<Offboarding />} />}
+      {me.role !== 'manajer' && <Route path="pajak" element={<Taxes />} />}
+      {me.role === 'admin_hr' && <Route path="dokumen" element={<Documents />} />}
       {me.role !== 'manajer' && <>
         <Route path="penggajian" element={<Payroll />} /><Route path="komponen-gaji" element={<PayComponents />} />
         <Route path="laporan" element={<Reports />} /><Route path="pengaturan" element={<CompanySettings />} />
       </>}
     </Route>
-    <Route path="/app" element={me.role === 'karyawan' ? <Layout mobile logout={logout} /> : <Navigate replace to={home} />}>
+    <Route path="/app" element={['karyawan','manajer'].includes(me.role) ? <Layout mobile logout={logout} /> : <Navigate replace to={home} />}>
       <Route index element={<EmployeeHome />} /><Route path="kehadiran" element={<Attendance employeeView />} /><Route path="cuti" element={<Leave employeeView />} />
+      <Route path="layanan" element={<EmployeeRequests />} /><Route path="onboarding" element={<Onboarding personal />} /><Route path="offboarding" element={<Offboarding personal />} /><Route path="dokumen" element={<Documents personal />} />
+      {me.role === 'manajer' && <Route path="tim" element={<Team />} />}
       <Route path="jadwal" element={<Schedule employeeView />} /><Route path="slip-gaji" element={<Payslips />} /><Route path="profil" element={<Profile logout={logout} />} />
     </Route>
     <Route path="*" element={<Navigate replace to={home} />} />
   </Routes></SessionContext.Provider>
 }
 
-export function App() { return <BrowserRouter><Session /></BrowserRouter> }
+export function App() { return <BrowserRouter><Suspense fallback={<Loading />}><Routes><Route path="/karier/:jobId?" element={<Careers />} /><Route path="*" element={<Session />} /></Routes></Suspense></BrowserRouter> }

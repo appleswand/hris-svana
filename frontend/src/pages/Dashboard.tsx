@@ -68,6 +68,9 @@ export function EmployeeHome() {
         <Link className="button primary full" to="/app/kehadiran">Buka absensi</Link>
       </> : <Empty title="Anda belum absen" action={<Link className="button primary" to="/app/kehadiran">Catat kehadiran</Link>} />}</Data>
     </section>
+    <nav className="panel section" aria-label="Layanan karyawan"><h2>Layanan karyawan</h2>
+      <div className="actions">{[['layanan','Ajukan permohonan'],['onboarding','Onboarding'],['offboarding','Offboarding'],['dokumen','Tanda tangan']].map(([path,title]) =>
+        <Link key={path} className="button" to={'/app/'+path}>{title}</Link>)}</div></nav>
     <div className="quick-links" aria-label="Akses cepat">
       {[{ label: 'Jadwal', to: 'jadwal', Icon: CalendarDays }, { label: 'Cuti', to: 'cuti', Icon: ClipboardCheck }, { label: 'Slip gaji', to: 'slip-gaji', Icon: Wallet }].map(({ label, to, Icon }) =>
         <Link key={to} className="panel" to={`/app/${to}`}><span className="icon-tile blue"><Icon size={20} /></span>{label}</Link>)}
