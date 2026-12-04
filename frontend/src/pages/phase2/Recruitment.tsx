@@ -186,7 +186,7 @@ function CandidateDetail({ application }: { application: Application }) {
               <a href={c.cv_url} download>
                 Unduh CV
               </a>
-              <h3>Penilaian AI</h3>
+              <h3>Penilaian AI</h3><Badge value="Saran AI"/>
               <p>{application.ai_score ?? 'Skor belum tersedia'}</p>
               {application.ai_reasons.map((reason) => (
                 <p key={reason}>{reason}</p>

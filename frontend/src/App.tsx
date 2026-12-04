@@ -1,3 +1,4 @@
+import {FeatureGate,useFeatures} from './components/FeatureGate'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -31,6 +32,14 @@ const Taxes = lazy(() => import('./pages/phase2/Operations').then((module) => ({
 const Documents = lazy(() => import('./pages/phase2/Operations').then((module) => ({ default: module.Documents })))
 const Team = lazy(() => import('./pages/phase2/Team').then((module) => ({ default: module.Team })))
 
+const Vana=lazy(()=>import('./pages/phase3/Vana').then(module=>({default:module.Vana})))
+const VanaPanel=lazy(()=>import('./pages/phase3/Vana').then(module=>({default:module.VanaPanel})))
+const Radar=lazy(()=>import('./pages/phase3/Performance').then(module=>({default:module.Radar})))
+const Performance=lazy(()=>import('./pages/phase3/Performance').then(module=>({default:module.Performance})))
+const Learning=lazy(()=>import('./pages/phase3/Learning').then(module=>({default:module.Learning})))
+const Engagement=lazy(()=>import('./pages/phase3/Engagement').then(module=>({default:module.Engagement})))
+const WalletPage=lazy(()=>import('./pages/phase3/Finance').then(module=>({default:module.WalletPage})))
+const Nonprofit=lazy(()=>import('./pages/phase3/Finance').then(module=>({default:module.Nonprofit})))
 const adminLinks = [
   { path: '', title: 'Ringkasan', icon: LayoutDashboard, group: 'Utama' },
   { path: 'karyawan', title: 'Karyawan', icon: Users, group: 'Organisasi' },
@@ -54,12 +63,18 @@ const adminLinks = [
   { path: 'offboarding', title: 'Offboarding', icon: LogOut, group: 'Layanan HR', restricted: true, phase2: true },
   { path: 'pajak', title: 'Ekspor Coretax', icon: FileText, group: 'Layanan HR', restricted: true, phase2: true },
   { path: 'dokumen', title: 'Dokumen dan tanda tangan', icon: FileText, group: 'Layanan HR', restricted: true, phase2: true },
+  { path:'radar',title:'Radar kepatuhan',icon:FileClock,group:'Pengembangan',hrOnly:true },
+  { path:'kinerja',title:'Kinerja',icon:ClipboardCheck,group:'Pengembangan',hrOnly:true },
+  { path:'belajar',title:'Belajar',icon:FileText,group:'Pengembangan' },
+  { path:'engagement',title:'Ruang bersama',icon:Users,group:'Pengembangan' },
+  { path:'nirlaba',title:'Program nirlaba',icon:House,group:'Pengembangan',hrOnly:true },
 ]
 const appLinks = [
   { path: '', title: 'Beranda', icon: House },
   { path: 'kehadiran', title: 'Absen', icon: Clock3 },
   { path: 'cuti', title: 'Pengajuan', icon: ClipboardCheck },
   { path: 'slip-gaji', title: 'Slip', icon: Wallet },
+  { path:'vana',title:'Vana',icon:Search },
   { path: 'profil', title: 'Profil', icon: UserRound },
 ]
 
@@ -95,7 +110,8 @@ function Layout({ mobile, logout }: { mobile?: boolean; logout: () => void }) {
   const [expanded, setExpanded] = useState(false)
   const [dark, setDark] = useState(() => localStorage.getItem('svana_theme') === 'gelap')
   const path = useLocation().pathname.split('/')[2] ?? ''
-  const links = adminLinks.filter((item) => (!item.restricted || me.role !== 'manajer') && (!item.phase2 || me.role !== 'owner' || ['pajak','persetujuan','lembur'].includes(item.path)))
+  const features=useFeatures()
+  const links = adminLinks.filter((item) => (!item.hrOnly || me.role==='admin_hr') && (item.path!=='nirlaba'||features.data?.nonprofit_mode) && (!item.restricted || me.role !== 'manajer') && (!item.phase2 || me.role !== 'owner' || ['pajak','persetujuan','lembur'].includes(item.path)))
   const active = links.find((item) => item.path === path)
   function toggleTheme() {
     document.documentElement.dataset.theme = dark ? 'terang' : 'gelap'
@@ -119,7 +135,7 @@ function Layout({ mobile, logout }: { mobile?: boolean; logout: () => void }) {
         <GlobalSearch />
       </>}
       {!mobile && me.role === 'manajer' && <Link className="arrow-link" to="/app/tim">Tim saya</Link>}
-      <div className="top-actions">{themeToggle}<Notices />{!mobile && <details className="popup"><summary className="profile-menu"><span className="avatar">{initials(me.full_name)}</span><span><strong>{me.full_name}</strong><small>{roles[me.role]}</small></span><ChevronDown size={16} /></summary>
+      <div className="top-actions">{!mobile && <Suspense fallback={null}><VanaPanel/></Suspense>}{themeToggle}<Notices />{!mobile && <details className="popup"><summary className="profile-menu"><span className="avatar">{initials(me.full_name)}</span><span><strong>{me.full_name}</strong><small>{roles[me.role]}</small></span><ChevronDown size={16} /></summary>
         <div className="popover panel profile-options"><button onClick={logout}><LogOut size={17} /> Keluar</button></div>
       </details>}</div>
     </header>
@@ -164,6 +180,8 @@ function Session() {
   const home = me.role === 'karyawan' ? '/app' : '/admin'
   return <SessionContext.Provider value={me}><AttendanceSync /><Routes>
     <Route path="/admin" element={me.role !== 'karyawan' ? <Layout logout={logout} /> : <Navigate replace to={home} />}>
+      {me.role==='admin_hr' && <><Route path="radar" element={<Radar/>}/><Route path="kinerja" element={<Performance/>}/><Route path="nirlaba" element={<FeatureGate flag="nonprofit_mode" home="/admin"><Nonprofit/></FeatureGate>}/></>}
+      <Route path="belajar" element={<Learning/>}/><Route path="engagement" element={<Engagement admin/>}/>
       <Route index element={<AdminDashboard />} /><Route path="karyawan" element={<Employees />} /><Route path="karyawan/:id" element={<EmployeeDetail />} />
       <Route path="struktur" element={<Organization />} /><Route path="kontrak" element={<Contracts />} /><Route path="lokasi" element={<Locations />} />
       <Route path="jadwal" element={<Schedule />} /><Route path="kehadiran" element={<Attendance />} /><Route path="cuti" element={<Leave />} />
@@ -183,6 +201,7 @@ function Session() {
       </>}
     </Route>
     <Route path="/app" element={['karyawan','manajer'].includes(me.role) ? <Layout mobile logout={logout} /> : <Navigate replace to={home} />}>
+      <Route path="vana" element={<Vana/>}/><Route path="belajar" element={<Learning/>}/><Route path="engagement" element={<Engagement/>}/><Route path="dompet" element={<FeatureGate flag="wallet_enabled" home="/app"><WalletPage/></FeatureGate>}/>
       <Route index element={<EmployeeHome />} /><Route path="kehadiran" element={<Attendance employeeView />} /><Route path="cuti" element={<Leave employeeView />} />
       <Route path="layanan" element={<EmployeeRequests />} /><Route path="onboarding" element={<Onboarding personal />} /><Route path="offboarding" element={<Offboarding personal />} /><Route path="dokumen" element={<Documents personal />} />
       {me.role === 'manajer' && <Route path="tim" element={<Team />} />}

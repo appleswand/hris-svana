@@ -249,3 +249,17 @@ dialog .actions { margin-top: 16px; }
   body:has(.print-label) .print-label, body:has(.print-label) .print-label * { visibility: visible; }
   .print-label { position: absolute; top: 0; left: 0; }
 }
+.vana-panel { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(440px,100%); max-height: 100dvh; height: 100dvh; border-radius: 15px 0 0 15px; overflow-y: auto; }
+.markdown { overflow-wrap: anywhere; }
+.markdown :is(ul,ol) { padding-inline-start: 20px; list-style: revert; }
+.markdown a { text-decoration: underline; color: var(--blue); }
+.cycle-steps { list-style: decimal inside; display:flex; flex-wrap:wrap; gap:12px; padding:0; }
+.cycle-steps li { padding:8px; border-bottom:2px solid var(--line); text-transform:capitalize; }
+.cycle-steps [aria-current] { border-bottom-color:var(--brand); font-weight:750; }
+.nine-box { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.nine-box section { display:grid; align-content:start; gap:8px; min-height:115px; padding:10px; background:var(--bg); border:1px solid var(--line); border-radius:12px; }
+.nine-box button { overflow-wrap:anywhere; }
+.course-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:12px; }
+.big-money { font-size:1.7rem; font-variant-numeric:tabular-nums; }
+.bottom-nav:has(>a:nth-child(7)) { grid-template-columns:repeat(7,1fr); }
+.bottom-nav:has(>a:nth-child(7)) a { font-size:.66rem; }

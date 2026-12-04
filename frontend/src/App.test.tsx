@@ -20,12 +20,12 @@ function visit(path: string, role?: Role) {
   return render(<QueryClientProvider client={client}><App /></QueryClientProvider>)
 }
 
-it('mengarahkan karyawan ke aplikasi dengan lima tab', async () => {
+it('mengarahkan karyawan ke aplikasi dengan tab Vana', async () => {
   visit('/')
   fireEvent.change(screen.getByLabelText('Peran'), { target: { value: 'karyawan' } })
   fireEvent.click(screen.getByRole('button', { name: 'Masuk' }))
   expect(await screen.findByRole('heading', { name: 'Halo, Nadia' })).toBeVisible()
-  expect(screen.getByRole('navigation', { name: 'Menu karyawan' }).querySelectorAll('a')).toHaveLength(5)
+  expect(screen.getByRole('navigation', { name: 'Menu karyawan' }).querySelectorAll('a')).toHaveLength(6)
 })
 
 it.each([
@@ -85,5 +85,21 @@ it('membuka karier tanpa sesi', async () => {
 it('membuka tim dari aplikasi manajer',async () => {
   visit('/app/tim','manajer')
   expect(await screen.findByRole('heading',{name:'Tim Anda'})).toBeVisible()
-  expect(screen.getByRole('navigation',{name:'Menu karyawan'}).querySelectorAll('a')).toHaveLength(6)
+  expect(screen.getByRole('navigation',{name:'Menu karyawan'}).querySelectorAll('a')).toHaveLength(7)
+})
+
+it.each([
+ ['/admin/radar','Radar kepatuhan'],['/admin/kinerja','Kinerja'],['/admin/belajar','Belajar'],['/admin/engagement','Ruang bersama'],
+])('membuka layar pembeda %s',async(path,title)=>{
+ visit(path,'admin_hr');expect(await screen.findByRole('heading',{name:title,level:1})).toBeVisible()
+})
+it('menampilkan pertanyaan awal Vana pada aplikasi karyawan',async()=>{
+ visit('/app/vana','karyawan');expect(await screen.findByRole('button',{name:'Sisa cuti saya berapa?'})).toBeVisible()
+})
+it.each([
+ ['/app/dompet','karyawan','VITE_WALLET_ENABLED','Dompet Anda'],
+ ['/admin/nirlaba','admin_hr','VITE_NONPROFIT_MODE','Program nirlaba']
+] as const)('menerapkan flag pada tautan langsung %s',async(path,role,flag,title)=>{
+ vi.stubEnv(flag,'true')
+ try{visit(path,role);expect(await screen.findByRole('heading',{name:title,level:1})).toBeVisible()}finally{vi.unstubAllEnvs()}
 })

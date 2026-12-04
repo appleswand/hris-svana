@@ -1,4 +1,4 @@
-const cacheName = 'svana-shell-v3'
+const cacheName = 'svana-shell-v4'
 const offline = '/offline.html'
 const staticFiles = ['/', offline, '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/vana.png']
 

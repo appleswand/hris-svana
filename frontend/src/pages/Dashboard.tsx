@@ -1,3 +1,4 @@
+import {useFeatures} from '../components/FeatureGate'
 import { lazy, Suspense } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowUpRight, CalendarDays, ClipboardCheck, Clock3, FileClock, Users, Wallet, CheckCircle2 } from 'lucide-react'
@@ -50,6 +51,7 @@ export function AdminDashboard() {
 }
 
 export function EmployeeHome() {
+  const features=useFeatures()
   const me = useSession()
   const employeeId = me.employee_id ?? ''
   const today = localToday()
@@ -69,7 +71,7 @@ export function EmployeeHome() {
       </> : <Empty title="Anda belum absen" action={<Link className="button primary" to="/app/kehadiran">Catat kehadiran</Link>} />}</Data>
     </section>
     <nav className="panel section" aria-label="Layanan karyawan"><h2>Layanan karyawan</h2>
-      <div className="actions">{[['layanan','Ajukan permohonan'],['onboarding','Onboarding'],['offboarding','Offboarding'],['dokumen','Tanda tangan']].map(([path,title]) =>
+      <div className="actions">{[['belajar','Belajar'],['engagement','Ruang bersama'],...(features.data?.wallet_enabled?[['dompet','Dompet Anda']]:[]),['layanan','Ajukan permohonan'],['onboarding','Onboarding'],['offboarding','Offboarding'],['dokumen','Tanda tangan']].map(([path,title]) =>
         <Link key={path} className="button" to={'/app/'+path}>{title}</Link>)}</div></nav>
     <div className="quick-links" aria-label="Akses cepat">
       {[{ label: 'Jadwal', to: 'jadwal', Icon: CalendarDays }, { label: 'Cuti', to: 'cuti', Icon: ClipboardCheck }, { label: 'Slip gaji', to: 'slip-gaji', Icon: Wallet }].map(({ label, to, Icon }) =>
