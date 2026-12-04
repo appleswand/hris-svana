@@ -53,6 +53,15 @@ export function params(fields: Record<string, string | number | undefined>) {
   return query.size ? `?${query}` : ''
 }
 
-export function endpoint<T>(path: string, mock: () => T, method?: string, body?: object, idempotencyKey?: string): Promise<T> {
+export function endpoint<T>(path: string, mock: () => T | Promise<T>, method?: string, body?: object, idempotencyKey?: string): Promise<T> {
   return useMock ? Promise.resolve().then(mock) : request<T>(path, method, body, idempotencyKey)
+}
+
+export async function collectPages<T>(path: string, mockRows: () => T[]): Promise<T[]> {
+  const rows: T[] = []
+  for (let page = 1; ; page++) {
+    const result = await endpoint<List<T>>(path + params({ page }), () => list(mockRows(), page))
+    rows.push(...result.data)
+    if (!result.data.length || rows.length >= result.meta.total) return rows
+  }
 }

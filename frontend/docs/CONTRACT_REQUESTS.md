@@ -52,3 +52,22 @@ Semua tipe Fase 2 berada di `src/types/draft/`. Prefix usulan untuk operasi di b
 | notes, maintenance, exits, uploads | Note |
 
 Nomor penerima WhatsApp rekrutmen dikonfigurasi melalui `VITE_RECRUITMENT_WA`. Tanpa nomor, WhatsApp membuka pilihan penerima. Untuk produksi, putuskan apakah nomor atau tautan terverifikasi harus dikirim per lowongan oleh backend.
+
+## Fase 3 · kontrak draf pembeda
+
+Tipe baru berada di `src/types/draft/phase3.ts`. Semua endpoint berikut relatif terhadap `/api/v1`. Identitas, hak akses, isolasi per perusahaan, status aksi dan hasil perhitungan ditentukan oleh backend. Mode mock menggunakan fixture fiktif selama sesi halaman.
+
+| Modul | Kontrak integrasi yang diusulkan |
+| --- | --- |
+| Tanya Vana | GET `/assistant/history` mengembalikan riwayat percakapan sesi. POST `/assistant/messages` menerima JSON `{content}` dan mengirim `text/event-stream`. Frame `delta` berisi `{text}`, frame `done` berisi AssistantMessage lengkap dengan sumber dan usulan, dan frame `error` menutup jawaban sebagai gagal. |
+| Persetujuan AI | POST `/assistant/actions/:id/approve` dipanggil hanya setelah pengguna meninjau dan menyetujui ringkasan. Gunakan Idempotency-Key berisi ID usulan, periksa pemilik, izin, dan masa berlaku usulan. Demo membuat pengingat pribadi saat disetujui. |
+| Radar | GET `/compliance/items` memakai envelope daftar v0.1. Kategori, keparahan, jumlah terdampak, tenggat, dan tautan perbaikan berasal dari backend. Data demo bukan penetapan kewajiban hukum. |
+| Kinerja | GET `/performance/workspace?cycle_id=` adalah proyeksi gabungan siklus, OKR, penilaian, catatan, bukti AI dan kalibrasi terpilih. POST/PATCH `/performance/cycles[/:id]`, POST `/objectives/:id/key-results/:kr/check-ins` dengan current, POST `/reviews`, POST `/one-on-ones`, dan PATCH `/review-cycles/:id/calibration/:employee_id`. OneOnOne menambahkan id, employee_id, cycle_id, note dan date. |
+| Belajar | GET `/learning/catalog` menggabungkan Course, Enrollment milik pengguna dan rekomendasi dengan alasan. GET `/courses/:id/material` menambahkan url, question, options. POST `/enrollments` menerima course_id. POST `/enrollments/:id/complete` menerima jawaban kuis bila ada dan mengembalikan Enrollment termasuk certificate_url. Demo iframe menyediakan simulasi lokal. URL peluncuran SCORM/LMS serta pelacakan kemajuan produksi disediakan backend. |
+| Engagement | GET `/engagement` mengembalikan pengumuman, survei dan apresiasi. Announcement memiliki id, title, body dan created_at. POST `/announcements`, POST `/surveys`, POST `/surveys/:id/responses` dengan answers skala 0–10, GET `/surveys/:id/results`, serta POST `/kudos`. SurveyResult.by_question berisi question dan average. eNPS dan tingkat respons langsung dari API. Tag memakai huruf B, E, R, K, A, H sampai organisasi menyediakan nama lengkap nilai. |
+| Aduan anonim | POST `/grievances` mengirim category dan message, mengembalikan ID acak sebagai kode pelacakan. POST `/grievances/lookup` menerima kode. Kedua panggilan menghilangkan Authorization, cookie dan referrer, seperti pengiriman survei anonim. GET `/grievances` dan POST `/grievances/:id/reply` khusus HR terautentikasi. Backend perlu mengonfigurasi log, retensi, dan perlindungan kode pelacakan agar identitas pelapor tidak disimpan. |
+| Feature flag | GET `/features` mengembalikan wallet_enabled dan nonprofit_mode untuk organisasi sesi. Kedua flag demo bernilai false secara bawaan. Backend tetap memeriksa flag dan role untuk setiap operasi. |
+| Dompet | GET `/wallet` mengembalikan Wallet, requests, donations dan daftar nama partners. POST `/wallet/ewa/quotes` menerima amount, mengembalikan EwaQuote dengan id, amount, fee, expires_at. POST `/wallet/ewa/requests` menerima quote_id yang terikat pengguna dan Idempotency-Key. POST `/wallet/donations` menerima kind, partner_name, amount dan recurring serta mengembalikan receipt_url. Masa berlaku, biaya, batas dan nominal akhir diverifikasi oleh backend. |
+| Nirlaba | GET `/nonprofit/workspace` berisi volunteers, payments dan reports. POST/PATCH `/volunteers[/:id]`, POST `/activity-pay`. DonorReport memuat period, program, volunteers, activities dan honor_total. Laporan demo adalah snapshot contoh. |
+
+Angka, bukti, jawaban Vana, materi dan sertifikat demo disediakan untuk pengujian UI. Integrasi produksi memerlukan implementasi dan kesepakatan kontrak backend di atas.
