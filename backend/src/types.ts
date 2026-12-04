@@ -27,7 +27,7 @@ export interface Env {
 
 export type Row = Record<string, unknown>
 export type Role = 'karyawan' | 'manajer' | 'admin_hr' | 'owner'
-export interface User { id: string; company_id: string; employee_id: string | null; role: Role; full_name: string; /** Hanya kunci API. */ scopes?: string[] }
+export interface User { id: string; company_id: string; employee_id: string | null; role: Role; full_name: string; /** Hanya kunci API. */ scopes?: string[]; token_id?: string; must_change_password?: number }
 
 export interface Ctx {
   env: Env

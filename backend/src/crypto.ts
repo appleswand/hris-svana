@@ -10,6 +10,29 @@ export async function sha256Hex(text: string) {
 
 export const newToken = () => 'hris_' + b64url(crypto.getRandomValues(new Uint8Array(32)))
 
+/** 100.000 iterasi = batas PBKDF2 di Cloudflare Workers. */
+const PBKDF2_ITERATIONS = 100_000
+
+/** Hash kata sandi: "pbkdf2$<iterasi>$<salt>$<hash>" (SHA-256, 256 bit). */
+export async function hashPassword(password: string, salt = crypto.getRandomValues(new Uint8Array(16)), iterations = PBKDF2_ITERATIONS) {
+  const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits'])
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256))
+  return `pbkdf2$${iterations}$${b64(salt)}$${b64(bits)}`
+}
+
+export async function verifyPassword(password: string, stored: string) {
+  const [scheme, iterations, salt, hash] = stored.split('$')
+  if (scheme !== 'pbkdf2' || !salt || !hash) return false
+  const candidate = (await hashPassword(password, unb64(salt), Number(iterations))).split('$')[3]
+  let diff = candidate.length ^ hash.length
+  for (let i = 0; i < Math.min(candidate.length, hash.length); i++) diff |= candidate.charCodeAt(i) ^ hash.charCodeAt(i)
+  return diff === 0
+}
+
+/** Kata sandi sementara 12 karakter, tanpa huruf/angka yang mirip (0/O, 1/l/I). */
+const READABLE = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+export const tempPassword = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => READABLE[b % READABLE.length]).join('')
+
 const aesKey = (keyB64: string) => crypto.subtle.importKey('raw', unb64(keyB64), 'AES-GCM', false, ['encrypt', 'decrypt'])
 
 export async function encrypt(plain: string, keyB64: string) {

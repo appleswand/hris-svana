@@ -1,20 +1,16 @@
 // Akun, perusahaan, organisasi, lokasi, notifikasi, dashboard.
-import { encrypt, mask, newToken, sha256Hex } from '../crypto.ts'
+import { encrypt, hashPassword, mask, tempPassword } from '../crypto.ts'
 import { ADMIN, all, body, bool, fail, first, isAdmin, json, list, notFound, query, required, run, stmt } from '../http.ts'
 import { addDays, daysBetween, jakartaDate } from '../rules/time.ts'
-import { employeeScope, now, pick } from '../shared.ts'
+import { employeeScope, issueToken, now, pick } from '../shared.ts'
 import type { Ctx, Role, Route, Row } from '../types.ts'
 import { DEFAULT_COMPONENTS, DEFAULT_LEAVE_TYPES, HOLIDAYS_2026 } from '../seed.ts'
+import { freeLogin, normalizeLogin, validPassword } from './auth.ts'
 import { payrollRunRow } from './payroll.ts'
 import { taskScope } from './requests.ts'
 
 const ROLES: Role[] = ['karyawan', 'manajer', 'admin_hr', 'owner']
 
-async function issueToken(c: Ctx, userId: string) {
-  const token = newToken()
-  await run(c, 'INSERT INTO api_tokens (id, user_id, token_hash, created_at) VALUES (?, ?, ?, ?)', crypto.randomUUID(), userId, await sha256Hex(token), now())
-  return token
-}
 
 export const companyRow = (row: Row) => ({
   id: row.id, name: row.name, npwp_masked: row.npwp_masked, logo_url: row.logo_url ?? null, timezone: 'Asia/Jakarta',
@@ -34,6 +30,9 @@ export const coreRoutes: Route[] = [
       if (await first(c, 'SELECT id FROM companies LIMIT 1')) fail(409, 'sudah_disiapkan', 'Sistem sudah pernah disiapkan.')
       const data = await body(c)
       required(data, ['company_name', 'owner_name'])
+      // Opsional: email/nomor WhatsApp + kata sandi Pemilik untuk masuk tanpa token.
+      const ownerLogin = data.owner_login ? normalizeLogin(data.owner_login) ?? fail(422, 'validasi', 'Email atau nomor WhatsApp tidak valid.', { owner_login: 'Tidak valid.' }) : null
+      const ownerHash = ownerLogin ? await hashPassword(validPassword(data.owner_password, 'owner_password')) : null
       const companyId = crypto.randomUUID()
       const userId = crypto.randomUUID()
       const at = now()
@@ -45,7 +44,8 @@ export const coreRoutes: Route[] = [
         ...DEFAULT_LEAVE_TYPES.map((t) => stmt(c, 'INSERT INTO leave_types (id, company_id, name, requires_attachment, annual_quota, min_service_months) VALUES (?, ?, ?, ?, ?, ?)',
           crypto.randomUUID(), companyId, t.name, t.requires_attachment ? 1 : 0, t.annual_quota, t.min_service_months)),
         ...HOLIDAYS_2026.map(([date, name, kind]) => stmt(c, 'INSERT INTO holidays (company_id, date, name, kind) VALUES (?, ?, ?, ?)', companyId, date, name, kind)),
-        stmt(c, 'INSERT INTO users (id, company_id, role, full_name, created_at) VALUES (?, ?, ?, ?, ?)', userId, companyId, 'owner', data.owner_name, at),
+        stmt(c, 'INSERT INTO users (id, company_id, role, full_name, login, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          userId, companyId, 'owner', data.owner_name, ownerLogin, ownerHash, at),
       ])
       return json({ company_id: companyId, user_id: userId, token: await issueToken(c, userId) }, 201)
     },
@@ -54,14 +54,18 @@ export const coreRoutes: Route[] = [
     method: 'GET', path: '/me',
     async handler(c) {
       const company = await first(c, 'SELECT * FROM companies WHERE id = ?', c.user.company_id)
-      return { user_id: c.user.id, employee_id: c.user.employee_id, full_name: c.user.full_name, role: c.user.role, company: companyRow(company!) }
+      const account = await first(c, 'SELECT login, must_change_password FROM users WHERE id = ?', c.user.id)
+      return { user_id: c.user.id, employee_id: c.user.employee_id, full_name: c.user.full_name, role: c.user.role, company: companyRow(company!),
+        login: account?.login ?? null, must_change_password: bool(account?.must_change_password) }
     },
   },
   // Akun pengguna. Token hanya ditampilkan sekali; simpan dan kirimkan ke karyawan lewat jalur aman.
   {
     method: 'GET', path: '/users', roles: ADMIN,
-    handler: async (c) => list(c, (await all(c, 'SELECT id, employee_id, role, full_name, active, created_at FROM users WHERE company_id = ? ORDER BY full_name', c.user.company_id))
-      .map((u) => ({ ...u, active: bool(u.active) }))),
+    handler: async (c) => list(c, (await all(c, `SELECT u.id, u.employee_id, u.role, u.full_name, u.active, u.created_at, u.login, u.must_change_password,
+      u.password_hash IS NOT NULL has_password, (SELECT MAX(last_used_at) FROM api_tokens WHERE user_id = u.id) last_seen_at
+      FROM users u WHERE u.company_id = ? ORDER BY u.full_name`, c.user.company_id))
+      .map((u) => ({ ...u, active: bool(u.active), must_change_password: bool(u.must_change_password), has_password: bool(u.has_password) }))),
   },
   {
     method: 'POST', path: '/users', roles: ADMIN,
@@ -78,9 +82,12 @@ export const coreRoutes: Route[] = [
       }
       if (!fullName) fail(422, 'validasi', 'Isi nama atau pilih karyawan.', { full_name: 'Wajib diisi.' })
       const id = crypto.randomUUID()
-      await run(c, 'INSERT INTO users (id, company_id, employee_id, role, full_name, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-        id, c.user.company_id, data.employee_id ?? null, data.role, fullName, now())
-      return json({ user_id: id, token: await issueToken(c, id) }, 201)
+      // Dengan login: akun memakai kata sandi sementara yang wajib diganti saat pertama masuk. Tanpa login: token akses (cara lama).
+      const login = data.login ? await freeLogin(c, data.login) : null
+      const password = login ? tempPassword() : null
+      await run(c, 'INSERT INTO users (id, company_id, employee_id, role, full_name, login, password_hash, must_change_password, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        id, c.user.company_id, data.employee_id ?? null, data.role, fullName, login, password ? await hashPassword(password) : null, login ? 1 : 0, now())
+      return json(login ? { user_id: id, login, temporary_password: password } : { user_id: id, token: await issueToken(c, id) }, 201)
     },
   },
   {
