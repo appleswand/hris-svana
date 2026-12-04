@@ -45,3 +45,18 @@ export const getContracts = (employee_id?: string, expiring_within_days?: number
     (!employee_id || item.employee_id === employee_id) &&
     (expiring_within_days === undefined || (item.days_to_end !== null && item.days_to_end <= expiring_within_days)),
   )))
+
+// TODO kontrak
+export async function updateProfilePhoto(id: string, photo: File) {
+  if (!photo.type.startsWith('image/') || photo.size > 5 * 1024 * 1024) {
+    throw new Error('Pilih gambar dengan ukuran maksimal 5 MB.')
+  }
+  const body = new FormData()
+  body.append('photo', photo)
+  return endpoint(`/employees/${id}/photo`, () => {
+    const employee = findEmployee(id)
+    if (employee.photo_url?.startsWith('blob:')) URL.revokeObjectURL(employee.photo_url)
+    employee.photo_url = URL.createObjectURL(photo)
+    return { ...employee }
+  }, 'POST', body)
+}

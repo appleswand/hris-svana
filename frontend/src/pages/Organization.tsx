@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { getContracts, getEmployee, getEmployees, getPositions, getUnits } from '../api/employees'
+import { getContracts, getEmployee, getEmployees, getPositions, getUnits, updateProfilePhoto } from '../api/employees'
 import { getHolidays, saveCompany } from '../api/company'
 import { getLeaveTypes } from '../api/leave'
 import { useSession } from '../components/session'
@@ -65,19 +65,23 @@ export function CompanySettings() {
 export function Profile({ logout }: { logout: () => void }) {
   const me = useSession()
   const id = me.employee_id ?? ''
-  const [photo, setPhoto] = useState('')
+  const client = useQueryClient()
+  const photo = useMutation({
+    mutationFn: (file: File) => updateProfilePhoto(id, file),
+    onSuccess: (updated) => client.setQueryData(['employee', id], updated),
+  })
   const employee = useQuery({ queryKey: ['employee', id], queryFn: () => getEmployee(id), enabled: !!id })
   const contracts = useQuery({ queryKey: ['contracts', id], queryFn: () => getContracts(id), enabled: !!id })
   return <><Heading title="Profil Anda" /><section className="panel section">
-    <div className="person">{photo || employee.data?.photo_url ? <img className="avatar" src={photo || employee.data?.photo_url || ''} alt="" /> : <span className="avatar">{initials(me.full_name)}</span>}
+    <div className="person">{employee.data?.photo_url ? <img className="avatar" src={employee.data.photo_url} alt="" /> : <span className="avatar">{initials(me.full_name)}</span>}
       <div><strong>{me.full_name}</strong><small>{me.company.name}</small></div></div>
-    {import.meta.env.VITE_USE_MOCK !== 'false' && <Field label="Ubah foto untuk pratinjau"><input type="file" accept="image/*" onChange={(e) => {
+    {id && <Field label="Ganti foto profil" field="photo" error={photo.error}><input type="file" accept="image/*" disabled={photo.isPending} onChange={(e) => {
       const file = e.target.files?.[0]
-      if (!file?.type.startsWith('image/')) return
-      const reader = new FileReader()
-      reader.onload = () => { if (typeof reader.result === 'string') setPhoto(reader.result) }
-      reader.readAsDataURL(file)
+      if (file) photo.mutate(file)
+      e.target.value = ''
     }} /></Field>}
+    {photo.error && <Failure error={photo.error} />}
+    {photo.isSuccess && <p role="status">Foto profil diperbarui.</p>}
     {id ? <Data query={employee}>{(person) => <dl className="summary">
       <div><dt>Nomor karyawan</dt><dd>{person.employee_no}</dd></div><div><dt>Email</dt><dd>{person.email ?? '—'}</dd></div>
       <div><dt>NIK</dt><dd><MaskedText value={person.nik_masked} /></dd></div><div><dt>NPWP</dt><dd><MaskedText value={person.npwp_masked} /></dd></div>

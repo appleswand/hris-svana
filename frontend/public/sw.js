@@ -8,6 +8,10 @@ self.addEventListener('install', (event) => {
     const html = await (await cache.match('/')).text()
     const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((match) => match[1])
     await cache.addAll(assets)
+    const styles = await Promise.all(assets.filter((asset) => asset.endsWith('.css'))
+      .map(async (asset) => (await cache.match(asset)).text()))
+    const fonts = [...new Set(styles.flatMap((css) => [...css.matchAll(/url\(["']?(\/assets\/[^)"']+\.woff2)["']?\)/g)].map((match) => match[1])))]
+    await cache.addAll(fonts)
   }))
 })
 self.addEventListener('activate', (event) => {
@@ -25,10 +29,10 @@ self.addEventListener('fetch', (event) => {
   } else if (url.pathname.startsWith('/assets/') || staticFiles.includes(url.pathname)) {
     event.respondWith((async () => {
       const cache = await caches.open(cacheName)
-      const previous = await cache.match(event.request)
+      const previous = await cache.match(url.href, { ignoreVary: true })
       if (previous) return previous
       const response = await fetch(event.request)
-      if (response.ok) await cache.put(event.request, response.clone())
+      if (response.ok) await cache.put(url.href, response.clone())
       return response
     })())
   }

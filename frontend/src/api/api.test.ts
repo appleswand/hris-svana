@@ -4,7 +4,7 @@ import { ApiError, download, endpoint, list, params, request } from './client'
 import { getMe } from './session'
 import { getAttendanceTrend, getDashboard } from './dashboard'
 import { getNotifications, readNotification } from './notifications'
-import { getContracts, getEmployee, getEmployees, getPositions, getUnits, saveEmployee } from './employees'
+import { getContracts, getEmployee, getEmployees, getPositions, getUnits, saveEmployee, updateProfilePhoto } from './employees'
 import { createShift, getLocations, getSchedules, getShifts, saveLocation, saveSchedule } from './schedule'
 import { checkIn, checkOut, decideCorrection, getAttendance, requestCorrection } from './attendance'
 import { createLeave, decideLeave, getBalances, getLeaves, getLeaveTypes } from './leave'
@@ -67,6 +67,15 @@ describe('API demo', () => {
     expect(created.id).not.toBe(existing.id)
     await saveEmployee({ ...created, phone_wa: '081000000000' }, created.id)
     expect((await getEmployee(created.id)).phone_wa).toBe('081000000000')
+  })
+
+  it('memvalidasi dan memperbarui foto profil demo', async () => {
+    await expect(updateProfilePhoto(uuid(101), new File(['tes'], 'data.txt', { type: 'text/plain' }))).rejects.toThrow('Pilih gambar')
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:foto-demo')
+    try {
+      const profile = await updateProfilePhoto(uuid(101), new File(['foto demo'], 'foto.png', { type: 'image/png' }))
+      expect(profile.photo_url).toBe('blob:foto-demo')
+    } finally { create.mockRestore() }
   })
 
   it('memvalidasi baris Excel dan mengimpor data contoh', async () => {
