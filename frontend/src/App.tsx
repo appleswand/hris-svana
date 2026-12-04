@@ -51,6 +51,7 @@ const Projects=lazy(()=>import('./pages/Modules').then(m=>({default:m.Projects})
 const VariablePay=lazy(()=>import('./pages/Modules').then(m=>({default:m.VariablePay})))
 const Credentials=lazy(()=>import('./pages/Modules').then(m=>({default:m.Credentials})))
 const OwnerAnalytics=lazy(()=>import('./pages/Modules').then(m=>({default:m.OwnerAnalytics})))
+const Policies=lazy(()=>import('./pages/Policies').then(m=>({default:m.Policies})))
 const Kiosk=lazy(()=>import('./pages/Kiosk').then(m=>({default:m.Kiosk})))
 const QrAttendance=lazy(()=>import('./pages/Kiosk').then(m=>({default:m.QrAttendance})))
 const Vana=lazy(()=>import('./pages/phase3/Vana').then(module=>({default:module.Vana})))
@@ -104,6 +105,7 @@ const adminLinks = [
   { path:'radar',title:'Radar kepatuhan',icon:FileClock,group:'Pengembangan',hrOnly:true },
   { path:'kinerja',title:'Kinerja',icon:ClipboardCheck,group:'Pengembangan',hrOnly:true },
   { path:'laporan-harian',title:'Laporan harian',icon:FileText,group:'Pengembangan' },
+  { path:'kebijakan',title:'Peraturan dan SOP',icon:FileText,group:'Pengembangan' },
   { path:'belajar',title:'Belajar',icon:FileText,group:'Pengembangan' },
   { path:'engagement',title:'Ruang bersama',icon:Users,group:'Pengembangan' },
   { path:'nirlaba',title:'Program nirlaba',icon:House,group:'Pengembangan',hrOnly:true },
@@ -240,7 +242,7 @@ function Session() {
       {me.role!=="manajer"&&<><Route path="konsolidasi" element={<Consolidation/>}/><Route path="analitik" element={<Analytics/>}/></>}
       {me.role==="admin_hr"&&<><Route path="integrasi" element={<Integrations/>}/><Route path="peran" element={<Roles/>}/><Route path="audit" element={<Audit/>}/><Route path="privasi" element={<Privacy/>}/><Route path="sso" element={<Sso/>}/><Route path="branding" element={<Brand/>}/><Route path="pengembang" element={<Developer/>}/></>}
       {me.role==='admin_hr' && <><Route path="radar" element={<Radar/>}/><Route path="kinerja" element={<Performance/>}/><Route path="nirlaba" element={<FeatureGate flag="nonprofit_mode" home="/admin"><Nonprofit/></FeatureGate>}/></>}
-      <Route path="belajar" element={<Learning/>}/><Route path="engagement" element={<Engagement admin/>}/><Route path="laporan-harian" element={<DailyReports admin/>}/>
+      <Route path="belajar" element={<Learning/>}/><Route path="engagement" element={<Engagement admin/>}/><Route path="laporan-harian" element={<DailyReports admin/>}/><Route path="kebijakan" element={<Policies/>}/>
       <Route index element={<AdminDashboard />} /><Route path="karyawan" element={<Employees />} /><Route path="karyawan/:id" element={<EmployeeDetail />} />
       <Route path="struktur" element={<Organization />} /><Route path="akun" element={<MyAccountPage />} />{me.role !== 'manajer' && <Route path="pengguna" element={<Accounts />} />}<Route path="kontrak" element={<Contracts />} /><Route path="lokasi" element={<Locations />} />
       <Route path="jadwal" element={<Schedule />} /><Route path="kehadiran" element={<Attendance />} /><Route path="cuti" element={<Leave />} />
@@ -261,7 +263,7 @@ function Session() {
       </>}
     </Route>
     <Route path="/app" element={['karyawan','manajer'].includes(me.role) ? <Layout mobile logout={logout} /> : <Navigate replace to={home} />}>
-      <Route path="privasi" element={<Privacy personal/>}/><Route path="vana" element={<Vana/>}/><Route path="laporan" element={<DailyReports/>}/><Route path="kpi" element={<MyKpi/>}/><Route path="absen-qr" element={<QrAttendance/>}/><Route path="belajar" element={<Learning/>}/><Route path="engagement" element={<Engagement/>}/><Route path="dompet" element={<FeatureGate flag="wallet_enabled" home="/app"><WalletPage/></FeatureGate>}/>
+      <Route path="privasi" element={<Privacy personal/>}/><Route path="vana" element={<Vana/>}/><Route path="laporan" element={<DailyReports/>}/><Route path="kpi" element={<MyKpi/>}/><Route path="absen-qr" element={<QrAttendance/>}/><Route path="kebijakan" element={<Policies/>}/><Route path="belajar" element={<Learning/>}/><Route path="engagement" element={<Engagement/>}/><Route path="dompet" element={<FeatureGate flag="wallet_enabled" home="/app"><WalletPage/></FeatureGate>}/>
       <Route index element={<EmployeeHome />} /><Route path="kehadiran" element={<Attendance employeeView />} /><Route path="cuti" element={<Leave employeeView />} />
       <Route path="layanan" element={<EmployeeRequests />} /><Route path="onboarding" element={<Onboarding personal />} /><Route path="offboarding" element={<Offboarding personal />} /><Route path="dokumen" element={<Documents personal />} />
       {me.role === 'manajer' && <Route path="tim" element={<Team />} />}

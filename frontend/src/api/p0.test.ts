@@ -58,3 +58,11 @@ it('kunci push kosong di mode demo dan pendaftaran ditolak', async () => {
   expect((await getPushKey()).public_key).toBeNull()
   await expect(enablePush('x')).rejects.toThrow('mode demo')
 })
+
+it('peraturan dan ringkasan laporan versi demo', async () => {
+  const p = await import('./policy')
+  const doc = await p.createPolicy({ title: 'SOP Absen', content: 'Absen dilakukan paling lambat pukul 08.00 dengan memindai QR di kantor atau GPS.' })
+  expect((await p.getPolicies()).data.some((d) => d.id === doc.id)).toBe(true)
+  expect((await p.getPolicy(doc.id)).title).toBe('SOP Absen')
+  expect((await p.getReportSummary()).ai).toBe(false)
+})

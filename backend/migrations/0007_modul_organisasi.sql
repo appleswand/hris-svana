@@ -71,3 +71,22 @@ CREATE TABLE push_subscriptions (
   created_at TEXT NOT NULL
 );
 CREATE INDEX push_subscriptions_user ON push_subscriptions(user_id);
+
+-- AI (Workers AI, opsional, dinyalakan Pemilik): tanya Peraturan Perusahaan dan ringkasan laporan harian.
+ALTER TABLE companies ADD COLUMN ai_enabled INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE policy_docs (
+  id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES companies(id),
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE policy_chunks (
+  id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES companies(id),
+  doc_id TEXT NOT NULL REFERENCES policy_docs(id),
+  idx INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  embedding TEXT                     -- JSON vektor bge-m3 bila AI aktif saat diunggah
+);
+CREATE INDEX policy_chunks_company ON policy_chunks(company_id);

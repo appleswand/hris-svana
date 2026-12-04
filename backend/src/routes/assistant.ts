@@ -7,6 +7,7 @@ import { addDays, addMonths, contractWarning, daysBetween, jakartaDate, jakartaS
 import { employeeScope, idempotent, notify, now } from '../shared.ts'
 import type { Ctx, Route, Row } from '../types.ts'
 import { balances } from './time.ts'
+import { policyAnswer } from '../ai.ts'
 
 type Severity = 'info' | 'peringatan' | 'kritis'
 interface Item { id: string; category: string; severity: Severity; title: string; detail: string; affected_count: number; link: string; due_date: string | null }
@@ -177,6 +178,12 @@ export async function answer(c: Ctx, question: string): Promise<Answer> {
   const app = c.user.role === 'karyawan' || c.user.role === 'manajer'
   const today = jakartaDate()
 
+  // Pertanyaan tentang aturan ("berapa lama cuti melahirkan menurut peraturan?") dijawab dari Peraturan Perusahaan dulu.
+  if (/aturan|ketentuan|peraturan|pasal|kebijakan|\bsop\b|bolehkah|apakah boleh/.test(q)) {
+    const policy = await policyAnswer(c, question, app).catch(() => null)
+    if (policy) return policy
+  }
+
   if (/kontrak|pkwt/.test(q) && (admin || c.user.role === 'manajer')) {
     const scope = employeeScope(c)
     const until = addDays(today, 60)
@@ -262,7 +269,11 @@ export async function answer(c: Ctx, question: string): Promise<Answer> {
     }
   }
 
-  const topics = ['saldo cuti', 'slip gaji dan potongan', 'kehadiran bulan ini', 'lembur minggu ini']
+  // Pertanyaan lain: cari di Peraturan Perusahaan (kutipan, atau jawaban AI bila Pemilik menyalakannya).
+  const policy = await policyAnswer(c, question, app).catch(() => null)
+  if (policy) return policy
+
+  const topics = ['saldo cuti', 'slip gaji dan potongan', 'kehadiran bulan ini', 'lembur minggu ini', 'isi Peraturan Perusahaan']
   if (admin || c.user.role === 'manajer') topics.push('kontrak yang akan berakhir')
   if (admin) topics.push('radar kepatuhan')
   return {

@@ -52,6 +52,8 @@ say "6/8 Membuat tabel database"
 say "7/8 Memasang mesin dan kunci rahasia"
 # Jadwal harian 00.15 WIB (17.15 UTC): alpa otomatis, hapus selfie lewat masa simpan, cadangan database ke R2.
 grep -q '^\[triggers\]' wrangler.toml || printf '\n[triggers]\ncrons = ["15 17 * * *"]\n' >> wrangler.toml
+# Workers AI (opsional; tetap mati sampai Pemilik menyalakan "Gunakan AI" di Pengaturan).
+grep -q '^\[ai\]' wrangler.toml || printf '\n[ai]\nbinding = "AI"\n' >> wrangler.toml
 "$W" deploy | tee .deploy.log
 URL=$(grep -Eo 'https://hris-svana-api\.[A-Za-z0-9.-]+\.workers\.dev' .deploy.log | head -1 || true)
 rm -f .deploy.log

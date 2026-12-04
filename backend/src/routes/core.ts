@@ -17,7 +17,7 @@ export const companyRow = (row: Row) => ({
   payroll_cutoff_day: row.payroll_cutoff_day, umk: row.umk ?? null, jkk_rate: row.jkk_rate, late_grace_minutes: row.late_grace_minutes,
   wallet_enabled: row.wallet_enabled === 1, nonprofit_mode: row.nonprofit_mode === 1, ewa_limit_pct: row.ewa_limit_pct, ewa_fee: row.ewa_fee,
   donation_partners: JSON.parse(String(row.donation_partners ?? '[]')),
-  deduct_unpaid: row.deduct_unpaid === 1, face_liveness: row.face_liveness === 1, org_type: row.org_type ?? 'umum', wa_enabled: row.wa_enabled === 1,
+  deduct_unpaid: row.deduct_unpaid === 1, face_liveness: row.face_liveness === 1, org_type: row.org_type ?? 'umum', wa_enabled: row.wa_enabled === 1, ai_enabled: row.ai_enabled === 1,
 })
 export const ORG_TYPES = ['umum', 'pt_cv', 'koperasi', 'yayasan', 'sekolah', 'klinik', 'kontraktor']
 
@@ -113,10 +113,10 @@ export const coreRoutes: Route[] = [
     method: 'PATCH', path: '/company', roles: ADMIN,
     async handler(c) {
       const data = pick(await body(c), ['name', 'payroll_cutoff_day', 'umk', 'jkk_rate', 'late_grace_minutes', 'npwp',
-        'wallet_enabled', 'nonprofit_mode', 'ewa_limit_pct', 'ewa_fee', 'donation_partners', 'deduct_unpaid', 'face_liveness', 'org_type', 'wa_enabled'])
+        'wallet_enabled', 'nonprofit_mode', 'ewa_limit_pct', 'ewa_fee', 'donation_partners', 'deduct_unpaid', 'face_liveness', 'org_type', 'wa_enabled', 'ai_enabled'])
       if (data.org_type !== undefined && !ORG_TYPES.includes(String(data.org_type))) fail(422, 'validasi', `Jenis organisasi: ${ORG_TYPES.join(', ')}.`, { org_type: 'Tidak dikenal.' })
       // Potongan hari tanpa upah dan cek wajah mengubah hak karyawan: hanya Pemilik yang memutuskan.
-      for (const flag of ['deduct_unpaid', 'face_liveness', 'wa_enabled']) {
+      for (const flag of ['deduct_unpaid', 'face_liveness', 'wa_enabled', 'ai_enabled']) {
         if (data[flag] === undefined) continue
         if (c.user.role !== 'owner') fail(403, 'dilarang', 'Hanya Pemilik yang bisa mengubah potongan hari tanpa upah dan cek wajah.')
         data[flag] = bool(data[flag]) ? 1 : 0

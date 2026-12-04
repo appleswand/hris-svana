@@ -158,6 +158,9 @@ function OwnerPolicy() {
     <label className="check"><input type="checkbox" checked={!!me.company.face_liveness} disabled={save.isPending}
       onChange={(e) => save.mutate({ face_liveness: e.target.checked })} /> {translate("Wajibkan cek wajah hidup (kedip) saat absen")}</label>
     <p>{translate("Pemeriksaan berjalan di HP karyawan dan butuh sinyal untuk memuat pemeriksa pertama kali. Data wajah termasuk data pribadi spesifik (UU PDP): minta persetujuan tertulis karyawan dan sediakan cara lain bagi yang menolak.")}</p>
+    <label className="check"><input type="checkbox" checked={!!me.company.ai_enabled} disabled={save.isPending}
+      onChange={(e) => save.mutate({ ai_enabled: e.target.checked })} /> {translate("Gunakan AI untuk Vana dan ringkasan laporan harian")}</label>
+    <p>{translate("Memakai Workers AI di akun Cloudflare yang sama. Yang dikirim ke AI hanya teks Peraturan Perusahaan, pertanyaan ke Vana, dan isi laporan harian; data gaji, NIK, dan rekening tidak dikirim. Jawaban AI bisa keliru, jadi selalu diberi tanda dan sumber.")}</p>
     <label className="check"><input type="checkbox" checked={!!me.company.wa_enabled} disabled={save.isPending}
       onChange={(e) => save.mutate({ wa_enabled: e.target.checked })} /> {translate("Kirim notifikasi lewat WhatsApp")}</label>
     <p>{translate("Butuh token Fonnte yang dipasang lewat skrip pasang (WA_TOKEN). Pesan dikirim ke nomor WhatsApp di data karyawan, berisi tautan ke HRIS untuk menyetujui atau melihat.")}</p>
