@@ -1,2 +1,0 @@
-# Workers: _redirects "/* /index.html 200" ditolak sebagai loop; SPA sudah diatur di wrangler.jsonc.
-_redirects
