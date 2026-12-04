@@ -25,3 +25,14 @@ export interface OffboardingTask { id: ID; employee_id: ID; title: string; kind:
 export interface SeveranceResult { employee_id: ID; reason_code: string; years_of_service: number; lines: { name: string; amount: Money; explanation: string }[]; total: Money; legal_basis: string }
 export interface TaxExport { id: ID; period: string; kind: 'bupot_bulanan' | 'a1_tahunan'; status: string; file_url: string | null; employee_count: number }
 export interface SignatureRequest { id: ID; document_url: string; signers: { employee_id: ID; status: string }[]; status: string }
+
+// TODO kontrak: model pendukung untuk tampilan dan tindakan Fase 2.
+export interface Note { id: ID; parent_id: ID; text: string; date: ISODate }
+export interface Template { id: ID; title: string; body: string }
+export interface DraftCollections {
+  flows: ApprovalFlow; tasks: ApprovalTask; overtime: OvertimeRequest; jobs: JobPosting; candidates: Candidate;
+  applications: Application; interviews: Interview; offers: Offer; onboarding: OnboardingTask;
+  claims: ReimbursementClaim; loans: Loan; assets: Asset; resignations: Resignation; offboarding: OffboardingTask;
+  taxes: TaxExport; signatures: SignatureRequest; notes: Note; maintenance: Note; exits: Note;
+  templates: Template; checklists: Template; uploads: Note
+}
