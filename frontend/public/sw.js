@@ -1,6 +1,6 @@
-const cacheName = 'svana-shell-v5'
+const cacheName = 'svana-shell-v6'
 const offline = '/offline.html'
-const staticFiles = ['/', offline, '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/vana.png']
+const staticFiles = ['/', offline, '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/logo.png', '/favicon.png', '/vana.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(cacheName).then(async (cache) => {

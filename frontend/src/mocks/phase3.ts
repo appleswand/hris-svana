@@ -76,6 +76,8 @@ export const performance: PerformanceData = {
           target: 10,
           current: [6, 5, 4][i],
           unit: 'kegiatan',
+          source: (i === 2 ? 'laporan' : 'manual') as 'laporan' | 'manual',
+          weight: 1,
         },
       ],
     }),

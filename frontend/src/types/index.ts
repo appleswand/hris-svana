@@ -4,7 +4,8 @@ export type ISODate = string;     // '2026-12-04'
 export type ISODateTime = string; // '2026-12-04T08:05:00+07:00'
 export type Role = 'karyawan' | 'manajer' | 'admin_hr' | 'owner';
 
-export interface Company { id: ID; name: string; npwp_masked: string; logo_url: string | null; timezone: 'Asia/Jakarta'; payroll_cutoff_day: number; }
+export interface Company { id: ID; name: string; npwp_masked: string; logo_url: string | null; timezone: 'Asia/Jakarta'; payroll_cutoff_day: number;
+  deduct_unpaid?: boolean; face_liveness?: boolean; } // pilihan Pemilik, KONTRAK P0
 export interface Me { user_id: ID; employee_id: ID | null; full_name: string; role: Role; company: Company;
   login?: string | null; must_change_password?: number | boolean; } // login & must_change_password: KONTRAK akun (backend 0005)
 export interface OrgUnit { id: ID; name: string; parent_id: ID | null; head_employee_id: ID | null; }
@@ -41,9 +42,11 @@ export interface AttendanceRecord {
   late_minutes: number;
   status: 'hadir' | 'terlambat' | 'alpa' | 'cuti' | 'izin' | 'sakit' | 'libur';
   correction_status: 'diajukan' | 'disetujui' | 'ditolak' | null;
+  // Tanda untuk ditinjau admin (offline, akurasi, lokasi pulang, otomatis) dan cek wajah hidup. KONTRAK P0 (migrasi 0006).
+  flags?: string[]; gps_accuracy?: number | null; received_at?: string | null; liveness?: boolean | null; reviewed?: boolean;
 }
 
-export interface LeaveType { id: ID; name: string; requires_attachment: boolean; }
+export interface LeaveType { id: ID; name: string; requires_attachment: boolean; paid?: boolean; annual_quota?: number | null; } // paid: KONTRAK P0
 export interface LeaveBalance { employee_id: ID; leave_type_id: ID; year: number; entitled: number; used: number; remaining: number; }
 export interface LeaveRequest {
   id: ID; employee_id: ID; leave_type_id: ID; start_date: ISODate; end_date: ISODate;
@@ -60,6 +63,8 @@ export interface PayrollRun {
   employee_count: number; total_gross: Money; total_net: Money; total_pph21: Money;
   total_bpjs_company: Money; total_bpjs_employee: Money; anomalies_count: number;
   created_at: ISODateTime; locked_at: ISODateTime | null;
+  // KONTRAK P0: THR dan pemisahan tugas (yang menghitung tidak boleh mengunci).
+  include_thr?: boolean; calculated_by?: ID | null; calculated_by_name?: string | null; locked_by?: ID | null;
 }
 export interface PayrollAnomaly { id: ID; run_id: ID; employee_id: ID; severity: 'info' | 'peringatan' | 'kritis'; message: string; resolved: boolean; }
 export interface PayslipLine { component_id: ID; name: string; kind: 'pendapatan' | 'potongan'; amount: Money; explanation: string; }

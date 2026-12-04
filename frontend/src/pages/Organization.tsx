@@ -3,12 +3,13 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createPosition, createUnit, getContracts, getEmployee, getEmployees, getPositions, getUnits, updateProfilePhoto } from '../api/employees'
-import { getHolidays, saveCompany } from '../api/company'
-import { getLeaveTypes } from '../api/leave'
+import { downloadBackup, getHolidays, saveCompany, saveOwnerPolicy } from '../api/company'
+import { createLeaveType, getLeaveTypes } from '../api/leave'
 import { useSession } from '../components/session'
 import { Badge, Data, Empty, Failure, Field, Heading, MaskedText, Table, initials } from '../components/ui'
 import { date } from '../format'
 import { MyAccount } from './Accounts'
+import { InstallApp } from '../components/InstallApp'
 
 export function Organization() {
   const units = useQuery({ queryKey: ['units'], queryFn: getUnits })
@@ -57,6 +58,8 @@ export function CompanySettings() {
     <dl className="summary"><div><dt>{translate("Nama")}</dt><dd>{me.company.name}</dd></div><div><dt>{translate("NPWP")}</dt><dd><MaskedText value={me.company.npwp_masked} /></dd></div>
       <div><dt>{translate("Zona waktu")}</dt><dd>{me.company.timezone}</dd></div><div><dt>{translate("Tanggal tutup payroll")}</dt><dd>{me.company.payroll_cutoff_day}</dd></div></dl>
   </section>
+    <OwnerPolicy />
+    <UnpaidLeave />
     <section className="panel section"><h2>{translate("Kalender libur")}</h2><Field label={translate("Tahun")}><select value={year} onChange={(e) => setYear(e.target.value)}><option>2026</option><option>2027</option></select></Field>
       {import.meta.env.VITE_USE_MOCK !== 'false' && <p>{translate("Contoh kalender untuk demo.")}</p>}
       <Data query={holidays}>{({ data }) => <Table headings={[translate("Tanggal"),translate("Nama"),translate("Jenis")]} empty={`Belum ada kalender libur ${year}`} rows={data.map((item) => ({ id: item.date, cells: [date(item.date), item.name, <Badge value={item.kind} />] }))} />}</Data>
@@ -91,6 +94,7 @@ export function Profile({ logout }: { logout: () => void }) {
       <div><dt>{translate("Rekening")}</dt><dd><MaskedText value={person.bank_account_masked} /></dd></div>
     </dl>}</Data> : <Empty title={translate("Profil karyawan belum tersedia")} />}
   </section>
+  <InstallApp />
   <MyAccount />
     {id && <section className="panel section"><h2>{translate("Kontrak")}</h2><Data query={contracts}>{({ data }) => <Table headings={[translate("Jenis"),translate("Mulai"),translate("Berakhir")]} rows={data.map((item) => ({ id: item.id, cells: [item.type, date(item.start_date), date(item.end_date)] }))} />}</Data></section>}
     <Link className="button full" to="/app/privasi">{translate("Pusat privasi")}</Link><button className="full" onClick={logout}>{translate("Keluar")}</button>
@@ -132,5 +136,41 @@ function StructureForms() {
       {position.error && <Failure error={position.error} />}
       <div className="actions"><button className="primary" disabled={position.isPending}>{translate("Tambah jabatan")}</button></div>
     </form>}
+  </section>
+}
+
+/** Pilihan yang mengubah hak karyawan, hanya Pemilik: potongan hari tanpa upah, wajib cek wajah; plus unduh cadangan. */
+function OwnerPolicy() {
+  const me = useSession()
+  const client = useQueryClient()
+  const save = useMutation({ mutationFn: saveOwnerPolicy, onSuccess: () => client.invalidateQueries({ queryKey: ['session'] }) })
+  const backup = useMutation({ mutationFn: downloadBackup })
+  if (me.role !== 'owner') return null
+  return <section className="panel section"><h2>{translate("Kebijakan Pemilik")}</h2>
+    <label className="check"><input type="checkbox" checked={!!me.company.deduct_unpaid} disabled={save.isPending}
+      onChange={(e) => save.mutate({ deduct_unpaid: e.target.checked })} /> {translate("Potong gaji untuk alpa dan cuti tanpa upah")}</label>
+    <p>{translate("Upah tetap dikurangi sebanding hari kerja yang tidak dibayar. Pastikan aturan ini tertulis di Peraturan Perusahaan atau perjanjian kerja.")}</p>
+    <label className="check"><input type="checkbox" checked={!!me.company.face_liveness} disabled={save.isPending}
+      onChange={(e) => save.mutate({ face_liveness: e.target.checked })} /> {translate("Wajibkan cek wajah hidup (kedip) saat absen")}</label>
+    <p>{translate("Pemeriksaan berjalan di HP karyawan dan butuh sinyal untuk memuat pemeriksa pertama kali. Data wajah termasuk data pribadi spesifik (UU PDP): minta persetujuan tertulis karyawan dan sediakan cara lain bagi yang menolak.")}</p>
+    {save.error && <Failure error={save.error} />}
+    <div className="actions"><button disabled={backup.isPending} onClick={() => backup.mutate()}>{translate("Unduh cadangan database terbaru")}</button></div>
+    <p>{translate("Cadangan dibuat otomatis setiap malam dan disimpan 30 hari. Simpan salinan di tempat aman; NIK, NPWP, dan rekening di dalamnya tetap terenkripsi.")}</p>
+    {backup.error && <Failure error={backup.error} />}
+  </section>
+}
+
+function UnpaidLeave() {
+  const me = useSession()
+  const client = useQueryClient()
+  const types = useQuery({ queryKey: ['leave-types'], queryFn: getLeaveTypes })
+  const create = useMutation({ mutationFn: createLeaveType, onSuccess: () => client.invalidateQueries({ queryKey: ['leave-types'] }) })
+  if (me.role !== 'admin_hr') return null
+  const unpaid = types.data?.data.filter((t) => t.paid === false) ?? []
+  return <section className="panel section"><h2>{translate("Cuti tanpa upah")}</h2>
+    {unpaid.length ? <p>{translate("Sudah tersedia:")} {unpaid.map((t) => t.name).join(', ')}</p>
+      : <><p>{translate("Belum ada jenis cuti tanpa upah. Hari cuti jenis ini ikut dipotong dari gaji bila Pemilik menyalakan potongan.")}</p>
+        <button disabled={create.isPending} onClick={() => create.mutate({ name: 'Cuti tanpa upah', paid: false })}>{translate("Tambah jenis Cuti tanpa upah")}</button></>}
+    {create.error && <Failure error={create.error} />}
   </section>
 }

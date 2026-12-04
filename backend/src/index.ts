@@ -1,10 +1,12 @@
 // Titik masuk Cloudflare Worker: CORS, autentikasi token, pencocokan rute, format error.
 import { passwordPolicy, sha256Hex } from './crypto.ts'
+import { runDaily } from './jobs.ts'
 import { API_SCOPES } from './developer.ts'
 import { HttpError, first, json, run } from './http.ts'
 import { assistantRoutes } from './routes/assistant.ts'
 import { authRoutes } from './routes/auth.ts'
 import { coreRoutes } from './routes/core.ts'
+import { dailyRoutes } from './routes/daily.ts'
 import { employeeRoutes } from './routes/employees.ts'
 import { engagementRoutes } from './routes/engagement.ts'
 import { featureRoutes } from './routes/features.ts'
@@ -21,7 +23,7 @@ import type { Ctx, Env, Route, User } from './types.ts'
 const PREFIX = '/api/v1'
 
 const compiled = [...authRoutes, ...coreRoutes, ...employeeRoutes, ...timeRoutes, ...payrollRoutes, ...requestRoutes, ...peopleRoutes,
-  ...assistantRoutes, ...growthRoutes, ...engagementRoutes, ...featureRoutes, ...enterpriseRoutes, ...governanceRoutes].map((route) => ({
+  ...assistantRoutes, ...growthRoutes, ...dailyRoutes, ...engagementRoutes, ...featureRoutes, ...enterpriseRoutes, ...governanceRoutes].map((route) => ({
   route,
   pattern: new RegExp('^' + route.path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'),
 }))
@@ -110,6 +112,12 @@ async function handle(req: Request, env: Env, wait?: Ctx['wait']): Promise<Respo
 }
 
 export default {
+  // Cron Trigger harian (scripts/pasang.sh menambahkan jadwalnya): alpa otomatis, masa simpan selfie, cadangan database.
+  scheduled(_event: unknown, env: Env, exec?: { waitUntil(job: Promise<unknown>): void }) {
+    const job = runDaily(env)
+    exec?.waitUntil(job)
+    return job
+  },
   async fetch(req: Request, env: Env, exec?: { waitUntil(job: Promise<unknown>): void }): Promise<Response> {
     if (env.PASSWORD_ITERATIONS) passwordPolicy.iterations = Math.min(100_000, Math.max(10_000, Number(env.PASSWORD_ITERATIONS) || 100_000))
     const headers = cors(env, req)

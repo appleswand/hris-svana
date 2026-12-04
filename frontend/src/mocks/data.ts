@@ -54,6 +54,7 @@ export const attendance: AttendanceRecord[] = employees.slice(0, 24).map(({ id, 
   check_in_lat: status === 'cuti' ? null : locations[i % 2].lat,
   check_in_lng: status === 'cuti' ? null : locations[i % 2].lng,
   in_geofence: status === 'cuti' ? null : true, face_match: status === 'cuti' ? null : 'lulus',
+  flags: i === 3 ? ['offline'] : i === 5 ? ['pulang_luar_radius'] : [], gps_accuracy: status === 'cuti' ? null : 12, reviewed: false,
   late_minutes: i === 1 ? 5 : 0, status: status === 'cuti' ? 'cuti' : i === 1 ? 'terlambat' : 'hadir',
   correction_status: i === 1 ? 'diajukan' : null,
 }))

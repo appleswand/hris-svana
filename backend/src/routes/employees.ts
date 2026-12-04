@@ -5,7 +5,7 @@ import { ADMIN, all, body, fail, first, form, isAdmin, json, list, query, requir
 import { contractWarning, daysBetween, isDate, jakartaDate } from '../rules/time.ts'
 import { parsePtkp } from '../rules/tax.ts'
 import { excelDate, readFirstSheet } from '../rules/xlsx.ts'
-import { employeeScope, loadEmployee, now, signedUrl, storeUpload } from '../shared.ts'
+import { employeeScope, loadEmployee, notify, now, signedUrl, storeUpload, usersOfEmployees } from '../shared.ts'
 import type { Ctx, Route, Row } from '../types.ts'
 
 const STATUSES = ['aktif', 'cuti', 'resign', 'phk']
@@ -153,6 +153,11 @@ export const employeeRoutes: Route[] = [
       const keys = Object.keys(values)
       if (keys.length) await run(c, `UPDATE employees SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...Object.values(values), c.params.id)
       if (keys.length) await emit(c, 'employee.updated', { employee_id: c.params.id })
+      // Rekening gaji diubah: dicatat untuk pemeriksa payroll dan diberitahukan ke karyawannya (cegah pengalihan gaji).
+      if (data.bank_account !== undefined || data.bank_name !== undefined) {
+        await run(c, 'UPDATE employees SET bank_changed_at = ? WHERE id = ?', now(), c.params.id)
+        await notify(c, await usersOfEmployees(c, [c.params.id]), 'Rekening gaji Anda diubah', `Diubah oleh ${c.user.full_name}. Bila Anda tidak memintanya, segera hubungi Pemilik.`, '/app/profil')
+      }
       return employeeRow(c, (await first(c, 'SELECT * FROM employees WHERE id = ?', c.params.id))!)
     },
   },
@@ -218,6 +223,7 @@ export const employeeRoutes: Route[] = [
       }
       await c.env.DB.batch([
         stmt(c, 'DELETE FROM employee_pay_items WHERE employee_id = ?', c.params.id),
+        stmt(c, 'UPDATE employees SET pay_changed_at = ? WHERE id = ?', now(), c.params.id),
         ...items.filter((i) => Number(i.amount) > 0).map((i) => stmt(c, 'INSERT INTO employee_pay_items (employee_id, component_id, amount) VALUES (?, ?, ?)', c.params.id, i.component_id, i.amount)),
       ])
       return { saved: items.length }

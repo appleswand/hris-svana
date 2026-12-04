@@ -14,6 +14,7 @@ export interface R2Object { body: ReadableStream; httpMetadata?: { contentType?:
 export interface R2Bucket {
   put(key: string, value: ArrayBuffer, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>
   get(key: string): Promise<R2Object | null>
+  delete(key: string): Promise<void>
 }
 
 export interface Env {

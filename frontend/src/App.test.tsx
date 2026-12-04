@@ -132,3 +132,17 @@ it('menampilkan ganti kata sandi di profil karyawan',async()=>{
  visit('/app/profil','karyawan')
  expect(await screen.findByRole('heading',{name:'Akun dan kata sandi'})).toBeVisible()
 })
+
+it('membuka laporan harian, KPI saya, dan validasi laporan',async()=>{
+ visit('/app/laporan','karyawan')
+ expect(await screen.findByRole('heading',{name:'Laporan harian',level:1})).toBeVisible()
+ expect(await screen.findByRole('button',{name:'Kirim laporan'})).toBeVisible()
+})
+it('menampilkan KPI saya',async()=>{
+ visit('/app/kpi','karyawan')
+ expect(await screen.findByRole('heading',{name:'KPI saya',level:1})).toBeVisible()
+})
+it('membuka validasi laporan harian untuk admin',async()=>{
+ visit('/admin/laporan-harian','admin_hr')
+ expect(await screen.findByRole('heading',{name:'Laporan harian',level:1})).toBeVisible()
+})

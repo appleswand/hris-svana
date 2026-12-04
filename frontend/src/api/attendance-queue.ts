@@ -1,6 +1,6 @@
-import { checkIn, checkOut } from './attendance'
+import { checkIn, checkOut, type PunchExtra } from './attendance'
 
-export type Punch = { action: 'in'; selfie: File; lat: number; lng: number } | { action: 'out' }
+export type Punch = ({ action: 'in'; selfie: File; lat: number; lng: number } | { action: 'out' }) & { extra?: PunchExtra }
 type PendingPunch = { id: string; employeeId: string; punch: Punch; createdAt: number }
 const store = 'punches'
 
@@ -34,7 +34,7 @@ export async function deletePunch(id: string) {
 }
 
 export async function dispatchPunch(employeeId: string, punch: Punch, id: string = crypto.randomUUID()) {
-  return punch.action === 'out' ? checkOut(employeeId, id) : checkIn(employeeId, punch.selfie, punch.lat, punch.lng, id)
+  return punch.action === 'out' ? checkOut(employeeId, id, punch.extra) : checkIn(employeeId, punch.selfie, punch.lat, punch.lng, id, punch.extra)
 }
 
 export async function queuePunch(employeeId: string, punch: Punch, id: string) {

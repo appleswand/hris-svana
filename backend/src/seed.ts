@@ -7,6 +7,8 @@ export const DEFAULT_COMPONENTS = [
   { code: 'TUNJ_TRANSPORT', name: 'Tunjangan transport', kind: 'pendapatan', taxable: true, recurring: true, bpjs_base: false, system: false },
   { code: 'BONUS', name: 'Bonus', kind: 'pendapatan', taxable: true, recurring: false, bpjs_base: false, system: false },
   { code: 'REIMBURSE', name: 'Penggantian biaya (reimbursement)', kind: 'pendapatan', taxable: false, recurring: false, bpjs_base: false, system: true },
+  { code: 'LEMBUR', name: 'Upah lembur', kind: 'pendapatan', taxable: true, recurring: false, bpjs_base: false, system: true },
+  { code: 'THR', name: 'Tunjangan Hari Raya (THR)', kind: 'pendapatan', taxable: true, recurring: false, bpjs_base: false, system: true },
   { code: 'POT_KASBON', name: 'Potongan kasbon', kind: 'potongan', taxable: false, recurring: false, bpjs_base: false, system: true },
   { code: 'BPJS_JHT', name: 'BPJS JHT (2%)', kind: 'potongan', taxable: false, recurring: true, bpjs_base: false, system: true },
   { code: 'BPJS_JP', name: 'BPJS Jaminan Pensiun (1%)', kind: 'potongan', taxable: false, recurring: true, bpjs_base: false, system: true },

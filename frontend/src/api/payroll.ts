@@ -5,15 +5,15 @@ import { exportCsv } from '../format-csv'
 
 export const getComponents = () => endpoint('/pay-components', () => list(components))
 export const getPayroll = () => endpoint('/payroll-runs', () => list(payroll))
-export const createPayroll = (period: string) => endpoint('/payroll-runs', () => {
+export const createPayroll = ({ period, include_thr = false }: { period: string; include_thr?: boolean }) => endpoint('/payroll-runs', () => {
   if (payroll.some((run) => run.period === period)) throw new Error('Periode ini sudah tersedia.')
   const run: PayrollRun = {
     id: crypto.randomUUID(), period, status: 'draf', employee_count: 25, total_gross: 0, total_net: 0,
-    total_pph21: 0, total_bpjs_company: 0, total_bpjs_employee: 0, anomalies_count: 0, created_at: stamp, locked_at: null,
+    total_pph21: 0, total_bpjs_company: 0, total_bpjs_employee: 0, anomalies_count: 0, created_at: stamp, locked_at: null, include_thr,
   }
   payroll.unshift(run)
   return run
-}, 'POST', { period })
+}, 'POST', { period, include_thr })
 
 export const getAnomalies = (id: string) => endpoint(`/payroll-runs/${id}/anomalies`, () => list(anomalies.filter((item) => item.run_id === id)))
 export const resolveAnomaly = (id: string) => endpoint(`/payroll-anomalies/${id}/resolve`, () => {
@@ -60,6 +60,17 @@ export async function getBankFile(id: string) {
   if (!run || !['dikunci', 'dibayar'].includes(run.status)) throw new Error('Kunci periode sebelum mengunduh berkas.')
   exportCsv(['Periode', 'ID karyawan', 'Jumlah'], payslips.filter((item) => item.run_id === id)
     .map((item) => [item.period, item.employee_id, String(item.net)]), 'transfer-bank-demo.csv')
+}
+/** Jurnal akuntansi periode terkunci: beban gaji & BPJS, utang PPh 21, BPJS, gaji, kasbon. */
+export async function getJournal(id: string) {
+  if (!useMock) return download(`/payroll-runs/${id}/journal`, 'jurnal-payroll.csv')
+  const run = payroll.find((item) => item.id === id)
+  if (!run || !['dikunci', 'dibayar'].includes(run.status)) throw new Error('Kunci periode sebelum membuat jurnal.')
+  exportCsv(['Akun', 'Debit', 'Kredit'], [
+    ['Beban gaji dan upah', String(run.total_gross), '0'], ['Beban BPJS (perusahaan)', String(run.total_bpjs_company), '0'],
+    ['Utang PPh 21', '0', String(run.total_pph21)], ['Utang BPJS', '0', String(run.total_bpjs_company + run.total_bpjs_employee)],
+    ['Utang gaji', '0', String(run.total_gross - run.total_pph21 - run.total_bpjs_employee)],
+  ], 'jurnal-payroll-demo.csv')
 }
 export const getReport = (kind: 'pph21' | 'bpjs', period: string) => endpoint(
   `/reports/${kind}${params({ period })}`,

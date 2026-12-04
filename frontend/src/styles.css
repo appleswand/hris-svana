@@ -351,3 +351,10 @@ button, .button, input:not([type='checkbox']), select, textarea { background: va
   body { background: #fff; }
   .panel { background: #fff; backdrop-filter: none; box-shadow: none; }
 }
+.selfie-view { width: 100%; max-width: 360px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 14px; background: #000; transform: scaleX(-1); }
+img.selfie-view { transform: none; }
+.selfie-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.selfie-compare figure { margin: 0; display: grid; gap: 6px; }
+.selfie-compare img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; }
+.selfie-compare figcaption { font-size: .8rem; font-weight: 750; color: var(--muted); }
+.install-card { display: grid; gap: 8px; }

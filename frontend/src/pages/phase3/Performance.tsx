@@ -1,6 +1,6 @@
 import { translate } from '../../i18n'
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useState, type FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
   getPerformance,
@@ -9,10 +9,13 @@ import {
   submitReview,
   saveMeeting,
   saveCalibration,
+  createObjective,
+  type ObjectiveInput,
 } from '../../api/performance'
+import { getEmployees, getUnits } from '../../api/employees'
 import { getCompliance } from '../../api/compliance'
-import { stages, type Objective, type Review, type CalibrationEntry } from '../../types/draft/phase3'
-import { Heading, Data, Badge, Field, Table, StatCard } from '../../components/ui'
+import { stages, krSources, type KrSource, type Objective, type Review, type CalibrationEntry } from '../../types/draft/phase3'
+import { Heading, Data, Badge, Field, Table, StatCard, Failure } from '../../components/ui'
 import { Form, Action, People, Missing, value } from '../phase2/shared'
 import { useSession } from '../../components/session'
 import { date, localToday } from '../../format'
@@ -89,13 +92,13 @@ function Tree({
               {o.key_results.map((k) => (
                 <details key={k.id}>
                   <summary>
-                    {k.title} · {k.current} / {k.target} {k.unit}
+                    {k.title} · {k.current} / {k.target} {k.unit} · {krSources[k.source ?? 'manual']}{(k.weight ?? 1) !== 1 ? ` · bobot ${k.weight}` : ''}
                   </summary>
-                  <Form
+                  {(k.source ?? 'manual') === 'manual' ? <Form
                     title={translate("Check-in key result")}
                     inputs={[{ key: 'current', label: 'Capaian terbaru', type: 'number', value: k.current }]}
                     submit={(f) => checkInKr(o.id, k.id, Number(value(f, 'current')))}
-                  />
+                  /> : <p>{translate("Angka ini dihitung otomatis oleh mesin.")}</p>}
                 </details>
               ))}
             </article>
@@ -215,6 +218,7 @@ export function Performance() {
                   )}
                   {tab === 'OKR' && (
                     <section className="panel section" id="okr">
+                      <ObjectiveForm objectives={data.objectives} />
                       <h2>{translate("Pohon OKR")}</h2>
                       {data.objectives.length ? (
                         <Tree rows={data.objectives} />
@@ -376,4 +380,58 @@ export function Performance() {
       </Data>
     </>
   )
+}
+
+type KrDraft = { title: string; target: string; unit: string; source: KrSource; weight: string }
+const emptyKr = (): KrDraft => ({ title: '', target: '', unit: '', source: 'manual', weight: '1' })
+
+/** Buat tujuan dan target KPI. Sumber "laporan" diisi dari laporan harian yang divalidasi; "kehadiran"/"tepat_waktu" dari absensi. */
+function ObjectiveForm({ objectives }: { objectives: Objective[] }) {
+  const me = useSession()
+  const client = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [kind, setKind] = useState<Objective['owner_kind']>('karyawan')
+  const [krs, setKrs] = useState<KrDraft[]>([emptyKr()])
+  const units = useQuery({ queryKey: ['units'], queryFn: getUnits, enabled: open })
+  const people = useQuery({ queryKey: ['employees', 'okr'], queryFn: () => getEmployees({ status: 'aktif', per_page: 100 }), enabled: open })
+  const save = useMutation({
+    mutationFn: (input: ObjectiveInput) => createObjective(input),
+    onSuccess: () => { setOpen(false); setKrs([emptyKr()]); void client.invalidateQueries({ queryKey: ['performance'] }) },
+  })
+  if (me.role !== 'admin_hr') return null
+  if (!open) return <div className="actions"><button className="primary" onClick={() => setOpen(true)}>{translate("Buat tujuan dan KPI")}</button></div>
+  const patch = (i: number, change: Partial<KrDraft>) => setKrs(krs.map((k, j) => j === i ? { ...k, ...change } : k))
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    save.mutate({
+      owner_kind: kind, owner_id: kind === 'perusahaan' ? undefined : String(data.get('owner_id')), title: String(data.get('title')),
+      parent_id: String(data.get('parent_id') ?? '') || undefined,
+      key_results: krs.filter((k) => k.title.trim()).map((k) => ({ title: k.title.trim(), target: Number(k.target), unit: k.unit, source: k.source, weight: Number(k.weight) || 1 })),
+    })
+  }
+  return <form className="form-grid panel section" onSubmit={submit}>
+    <h3 className="wide">{translate("Tujuan baru")}</h3>
+    <Field label="Judul tujuan" field="title" error={save.error}><input name="title" required maxLength={200} placeholder={translate("Contoh: Layanan penerima manfaat tepat waktu")} /></Field>
+    <Field label="Pemilik tujuan"><select value={kind} onChange={(e) => setKind(e.target.value as Objective['owner_kind'])}>
+      <option value="karyawan">{translate("Karyawan")}</option><option value="unit">{translate("Unit kerja")}</option><option value="perusahaan">{translate("Organisasi")}</option></select></Field>
+    {kind !== 'perusahaan' && <Field label={kind === 'unit' ? 'Unit kerja' : 'Karyawan'} field="owner_id" error={save.error}><select name="owner_id" required>
+      {(kind === 'unit' ? units.data?.data.map((u) => ({ id: u.id, name: u.name })) : people.data?.data.map((p) => ({ id: p.id, name: p.full_name })))?.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+    </select></Field>}
+    <Field label="Turunan dari (opsional)"><select name="parent_id" defaultValue=""><option value="">{translate("— Tidak ada —")}</option>{objectives.map((o) => <option key={o.id} value={o.id}>{o.title}</option>)}</select></Field>
+    {krs.map((k, i) => <fieldset key={i} className="form-grid wide"><legend>{translate("Target")} {i + 1}</legend>
+      <Field label="Nama target"><input value={k.title} onChange={(e) => patch(i, { title: e.target.value })} required={i === 0} placeholder={translate("Contoh: Kunjungan penerima manfaat")} /></Field>
+      <Field label="Target angka"><input type="number" min="0.01" step="any" value={k.target} onChange={(e) => patch(i, { target: e.target.value })} required={!!k.title} /></Field>
+      <Field label="Satuan"><input value={k.unit} onChange={(e) => patch(i, { unit: e.target.value })} maxLength={30} placeholder={k.source === 'kehadiran' || k.source === 'tepat_waktu' ? '%' : 'kunjungan'} /></Field>
+      <Field label="Sumber angka"><select value={k.source} onChange={(e) => patch(i, { source: e.target.value as KrSource, ...(e.target.value === 'kehadiran' || e.target.value === 'tepat_waktu' ? { unit: '%', target: k.target || '95' } : {}) })}>
+        {Object.entries(krSources).map(([value, label]) => <option key={value} value={value}>{translate(label)}</option>)}</select></Field>
+      <Field label="Bobot (1–100)"><input type="number" min="1" max="100" value={k.weight} onChange={(e) => patch(i, { weight: e.target.value })} /></Field>
+    </fieldset>)}
+    {save.error && <Failure error={save.error} />}
+    <div className="actions">
+      {krs.length < 10 && <button type="button" onClick={() => setKrs([...krs, emptyKr()])}>{translate("Tambah target")}</button>}
+      <button className="primary" disabled={save.isPending}>{translate(save.isPending ? 'Menyimpan…' : 'Simpan tujuan')}</button>
+      <button type="button" onClick={() => setOpen(false)}>{translate("Batal")}</button>
+    </div>
+  </form>
 }

@@ -11,7 +11,8 @@ export const API_SCOPES: Record<string, RegExp> = {
   'payroll.read': /^\/payroll-runs(\/[^/]+\/payslips)?$/,
 }
 
-export const EVENTS = ['employee.updated', 'payroll.locked', 'leave.approved']
+// notification.created membawa nomor WhatsApp dan email penerima, agar layanan seperti Fonnte, Zapier, atau n8n bisa meneruskannya.
+export const EVENTS = ['employee.updated', 'payroll.locked', 'leave.approved', 'notification.created']
 
 /** Kirim satu peristiwa; hasilnya dicatat di last_status. Redirect tidak diikuti. */
 export async function deliver(c: Ctx, hook: Row, event: string, data: Row) {

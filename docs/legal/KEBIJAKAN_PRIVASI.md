@@ -15,7 +15,9 @@
 | Kinerja dan pengembangan | tujuan, penilaian, kursus | pengembangan karyawan | perjanjian kerja |
 | Lamaran | CV, kontak pelamar | rekrutmen | persetujuan |
 
-Lokasi hanya diambil **saat absen**. Kami tidak melacak lokasi di luar itu. Foto selfie hanya disimpan sebagai bukti dan tidak dicocokkan dengan pengenalan wajah.
+Lokasi hanya diambil **saat absen masuk dan pulang**. Kami tidak melacak lokasi di luar itu. Foto selfie disimpan sebagai bukti kehadiran dan bisa diperiksa admin dengan membandingkannya dengan foto profil. Foto ini tidak dicocokkan secara otomatis.
+
+[Bila cek wajah hidup dinyalakan:] Saat absen, aplikasi di HP Anda memeriksa bahwa wajah di kamera adalah orang sungguhan, dengan meminta Anda berkedip. Pemeriksaan ini berjalan di HP. Tidak ada data wajah selain foto selfie yang dikirim atau disimpan. Karena wajah termasuk data biometrik (data pribadi spesifik menurut UU PDP), kami meminta persetujuan tertulis Anda. Bila Anda menolak, kami menyediakan cara absen lain: [isi, misalnya absen dengan verifikasi atasan].
 
 ## Penyimpanan dan keamanan
 

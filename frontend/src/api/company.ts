@@ -1,4 +1,4 @@
-import { endpoint, list, params } from './client'
+import { download, endpoint, list, params, useMock } from './client'
 import { company } from '../mocks/data'
 
 // TODO kontrak
@@ -17,3 +17,13 @@ export const getHolidays = (year: string) => endpoint(`/holidays${params({ year 
 // TODO kontrak
 export const saveCompany = (input: { name: string; payroll_cutoff_day: number }) =>
   endpoint('/company', () => Object.assign(company, input), 'PATCH', input)
+
+/** Pilihan khusus Pemilik: potongan hari tanpa upah dan wajib cek wajah hidup saat absen. */
+export const saveOwnerPolicy = (input: { deduct_unpaid?: boolean; face_liveness?: boolean }) =>
+  endpoint('/company', () => Object.assign(company, input), 'PATCH', input)
+
+/** Unduh cadangan database terbaru (dibuat otomatis setiap malam). Khusus Pemilik. */
+export async function downloadBackup() {
+  if (useMock) throw new Error('Cadangan tidak tersedia di mode demo.')
+  return download('/backups/latest', 'cadangan-hris.json')
+}

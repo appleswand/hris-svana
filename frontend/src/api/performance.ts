@@ -1,6 +1,6 @@
 import { endpoint } from './client'
 import { performance } from '../mocks/phase3'
-import type { Review, ReviewCycle, OneOnOne, CalibrationEntry } from '../types/draft/phase3'
+import type { Review, ReviewCycle, OneOnOne, CalibrationEntry, Objective, KrSource } from '../types/draft/phase3'
 const demoCalibrationCycle = performance.cycles[0].id
 export const getPerformance = (cycle_id?: string) =>
   endpoint('/performance/workspace' + (cycle_id ? '?cycle_id=' + encodeURIComponent(cycle_id) : ''), () => {
@@ -73,3 +73,17 @@ export const saveCalibration = (cycle_id: string, entry: CalibrationEntry) =>
     'PATCH',
     entry,
   )
+
+export interface ObjectiveInput {
+  owner_kind: Objective['owner_kind']; owner_id?: string; title: string; parent_id?: string
+  key_results: { title: string; target: number; unit: string; source: KrSource; weight: number }[]
+}
+/** Tujuan + target (KPI). Target bersumber laporan/kehadiran dihitung otomatis oleh mesin. */
+export const createObjective = (input: ObjectiveInput) => endpoint<Objective>('/objectives', () => {
+  const row: Objective = {
+    id: crypto.randomUUID(), owner_kind: input.owner_kind, owner_id: input.owner_id ?? '', title: input.title, parent_id: input.parent_id ?? null, progress: 0,
+    key_results: input.key_results.map((k) => ({ ...k, id: crypto.randomUUID(), current: 0 })),
+  }
+  performance.objectives.push(row)
+  return row
+}, 'POST', input)
