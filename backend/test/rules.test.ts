@@ -105,3 +105,31 @@ test('jarak GPS', () => {
   const d = distanceMeters(-7.4478, 112.7183, -7.4488, 112.7183)
   assert.ok(d > 100 && d < 120)
 })
+
+import { bookValue, kasbonPeriod, overtimeCheck, overtimeMinutes, severance, weekStart } from '../src/rules/labor.ts'
+
+test('lembur: lewat tengah malam, minggu ISO, batas 4 jam/hari dan 18 jam/minggu', () => {
+  assert.equal(overtimeMinutes('22:00', '01:00'), 180)
+  assert.equal(weekStart('2026-12-06'), '2026-11-30') // Minggu -> Senin sebelumnya
+  assert.equal(weekStart('2026-11-30'), '2026-11-30')
+  assert.ok(overtimeCheck(60, 200, 200).error)
+  assert.ok(overtimeCheck(120, 0, 17 * 60).error)
+  assert.match(overtimeCheck(60, 0, 15 * 60).warning!, /mendekati/)
+  assert.equal(overtimeCheck(60, 0, 0).warning, null)
+})
+
+test('pesangon PHK memakai tabel masa kerja, pengali 1×', () => {
+  const phk = severance({ reason: 'phk', joinDate: '2016-01-01', endDate: '2026-12-31', monthlyWage: 5_000_000, unusedLeaveDays: 3 })
+  assert.equal(phk.years_of_service, 10) // 10 tahun 11 bulan
+  assert.equal(phk.lines[0].amount, 9 * 5_000_000) // >= 8 tahun: 9 bulan
+  assert.equal(phk.lines[1].amount, 4 * 5_000_000) // 9 - <12 tahun: 4 bulan
+  assert.equal(phk.lines[2].amount, 3 * Math.round(5_000_000 / 21))
+  const resign = severance({ reason: 'resign', joinDate: '2024-01-01', endDate: '2026-12-31', monthlyWage: 5_000_000, unusedLeaveDays: 0 })
+  assert.equal(resign.total, 0)
+})
+
+test('nilai buku aset dan periode kasbon', () => {
+  assert.equal(bookValue(12_000_000, '2024-01-01', 48, '2026-01-01'), 6_000_000)
+  assert.equal(bookValue(12_000_000, '2020-01-01', 48, '2026-01-01'), 0)
+  assert.equal(kasbonPeriod('2026-12-04', new Set(['2026-12'])), '2027-01')
+})

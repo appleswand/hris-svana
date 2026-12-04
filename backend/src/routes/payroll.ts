@@ -48,18 +48,31 @@ async function calculate(c: Ctx, pr: Row) {
   const present = await all(c, `SELECT employee_id, COUNT(*) n FROM attendance WHERE company_id = ? AND date BETWEEN ? AND ? AND status IN ('hadir','terlambat') GROUP BY employee_id`,
     c.user.company_id, start, end)
   const presentBy = new Map(present.map((p) => [p.employee_id, Number(p.n)]))
+  // Klaim yang disetujui dan cicilan kasbon jatuh tempo ikut dibayar/dipotong di periode ini.
+  const claims = await all(c, `SELECT id, employee_id, category, amount FROM claims WHERE company_id = ? AND status = 'disetujui' AND paid = 0
+    AND (payroll_run_id IS NULL OR payroll_run_id = ?)`, c.user.company_id, pr.id)
+  const installments = await all(c, `SELECT i.loan_id, i.period, i.amount, l.employee_id FROM loan_installments i JOIN loans l ON l.id = i.loan_id
+    WHERE l.company_id = ? AND l.status = 'disetujui' AND i.paid = 0 AND i.period <= ? AND (i.payroll_run_id IS NULL OR i.payroll_run_id = ?)`, c.user.company_id, period, pr.id)
+  const extra = (code: string, name: string, kind: 'pendapatan' | 'potongan', amount: number, note: string): PayItem =>
+    ({ component_id: byCode.get(code)!, code, name, kind, taxable: false, recurring: false, bpjs_base: false, amount, note })
   const prevBy = new Map(previous.map((p) => [p.employee_id, Number(p.net)]))
 
   const statements = [
     stmt(c, 'DELETE FROM payslips WHERE run_id = ?', pr.id),
     stmt(c, 'DELETE FROM payroll_anomalies WHERE run_id = ?', pr.id),
+    stmt(c, 'UPDATE claims SET payroll_run_id = NULL WHERE payroll_run_id = ? AND paid = 0', pr.id),
+    stmt(c, 'UPDATE loan_installments SET payroll_run_id = NULL WHERE payroll_run_id = ? AND paid = 0', pr.id),
   ]
   const totals = { gross: 0, net: 0, pph21: 0, company: 0, employee: 0 }
   for (const e of employees) {
     const slip = calculatePayslip({
       period,
       employee: { employment_type: String(e.employment_type), ptkp_status: String(e.ptkp_status), join_date: String(e.join_date), has_bank_account: !!e.bank_account_enc },
-      items: items.filter((i) => i.employee_id === e.id).map((i) => ({ ...i, taxable: bool(i.taxable), recurring: bool(i.recurring), bpjs_base: bool(i.bpjs_base), amount: Number(i.amount) }) as unknown as PayItem),
+      items: [
+        ...items.filter((i) => i.employee_id === e.id).map((i) => ({ ...i, taxable: bool(i.taxable), recurring: bool(i.recurring), bpjs_base: bool(i.bpjs_base), amount: Number(i.amount) }) as unknown as PayItem),
+        ...claims.filter((k) => k.employee_id === e.id).map((k) => extra('REIMBURSE', `Reimbursement ${String(k.category)}`, 'pendapatan', Number(k.amount), 'Klaim yang sudah disetujui; penggantian biaya, tidak dikenai PPh 21.')),
+        ...installments.filter((i) => i.employee_id === e.id).map((i) => extra('POT_KASBON', 'Potongan kasbon', 'potongan', Number(i.amount), `Cicilan kasbon periode ${String(i.period)}.`)),
+      ],
       system, rules,
       history: history.filter((h) => h.employee_id === e.id).map((h) => ({ tax_gross: Number(h.tax_gross), pph21: Number(h.pph21), pension_employee: Number(h.pension_employee) })),
       previousNet: prevBy.get(e.id) ?? null,
@@ -75,12 +88,15 @@ async function calculate(c: Ctx, pr: Row) {
     totals.gross += slip.gross; totals.net += slip.net; totals.pph21 += slip.pph21
     totals.company += companyTotal(slip.bpjs); totals.employee += employeeTotal(slip.bpjs)
   }
+  const included = new Set(employees.map((e) => e.id))
+  for (const k of claims) if (included.has(k.employee_id)) statements.push(stmt(c, 'UPDATE claims SET payroll_run_id = ? WHERE id = ?', pr.id, k.id))
+  for (const i of installments) if (included.has(i.employee_id)) statements.push(stmt(c, 'UPDATE loan_installments SET payroll_run_id = ? WHERE loan_id = ? AND period = ?', pr.id, i.loan_id, i.period))
   statements.push(stmt(c, `UPDATE payroll_runs SET status = 'dihitung', employee_count = ?, total_gross = ?, total_net = ?, total_pph21 = ?,
     total_bpjs_company = ?, total_bpjs_employee = ? WHERE id = ?`, employees.length, totals.gross, totals.net, totals.pph21, totals.company, totals.employee, pr.id))
   await c.env.DB.batch(statements) // satu transaksi: semua tersimpan atau tidak sama sekali
 }
 
-const csv = (rows: unknown[][]) => rows.map((r) => r.map((v) => {
+export const csv = (rows: unknown[][]) => rows.map((r) => r.map((v) => {
   const text = String(v ?? '')
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }).join(',')).join('\r\n')
@@ -137,7 +153,11 @@ export const payrollRoutes: Route[] = [
       if (!['dihitung', 'ditinjau'].includes(String(pr.status))) fail(409, 'belum_dihitung', 'Hitung payroll sebelum mengunci.')
       const critical = await first(c, "SELECT COUNT(*) n FROM payroll_anomalies WHERE run_id = ? AND severity = 'kritis' AND resolved = 0", pr.id)
       if (Number(critical?.n) > 0) fail(409, 'ada_anomali_kritis', `Masih ada ${Number(critical!.n)} anomali kritis. Selesaikan dulu sebelum mengunci.`)
-      await run(c, "UPDATE payroll_runs SET status = 'dikunci', locked_at = ? WHERE id = ?", now(), pr.id)
+      await c.env.DB.batch([
+        stmt(c, "UPDATE payroll_runs SET status = 'dikunci', locked_at = ? WHERE id = ?", now(), pr.id),
+        stmt(c, 'UPDATE claims SET paid = 1 WHERE payroll_run_id = ?', pr.id),
+        stmt(c, 'UPDATE loan_installments SET paid = 1 WHERE payroll_run_id = ?', pr.id),
+      ])
       return payrollRunRow(await loadRun(c, c.params.id))
     },
   },

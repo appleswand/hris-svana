@@ -40,17 +40,19 @@ export async function signedUrl(c: Ctx, key: string | null | unknown, seconds = 
   return `${c.url.origin}/api/v1/files?key=${encodeURIComponent(key)}&exp=${exp}&sig=${sig}`
 }
 
-export async function serveSignedFile(env: Env, url: URL) {
+export async function serveSignedFile(env: Env, url: URL, generate: (env: Env, key: string) => Promise<Response>) {
   const key = url.searchParams.get('key') ?? ''
   const exp = Number(url.searchParams.get('exp'))
   const sig = url.searchParams.get('sig') ?? ''
   if (!key || !(exp > Date.now() / 1000) || sig !== await hmac(`${key}:${exp}`, env.SIGNING_KEY)) {
     return json({ error: { code: 'tautan_tidak_berlaku', message: 'Tautan berkas tidak berlaku.' } }, 403)
   }
+  if (key.startsWith('export/')) return generate(env, key)
   const object = await env.FILES.get(key)
   if (!object) return json({ error: { code: 'tidak_ditemukan', message: 'Berkas tidak ditemukan.' } }, 404)
   return new Response(object.body, {
-    headers: { 'Content-Type': object.httpMetadata?.contentType ?? 'application/octet-stream', 'Cache-Control': 'private, max-age=3600' },
+    // sandbox: berkas unggahan (mis. HTML) tidak bisa menjalankan skrip di domain API.
+    headers: { 'Content-Type': object.httpMetadata?.contentType ?? 'application/octet-stream', 'Cache-Control': 'private, max-age=3600', 'Content-Security-Policy': "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'" },
   })
 }
 

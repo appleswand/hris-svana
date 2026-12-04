@@ -1,11 +1,12 @@
 // Akun, perusahaan, organisasi, lokasi, notifikasi, dashboard.
 import { encrypt, mask, newToken, sha256Hex } from '../crypto.ts'
-import { ADMIN, all, body, bool, fail, first, json, list, notFound, query, required, run, stmt } from '../http.ts'
+import { ADMIN, all, body, bool, fail, first, isAdmin, json, list, notFound, query, required, run, stmt } from '../http.ts'
 import { addDays, daysBetween, jakartaDate } from '../rules/time.ts'
 import { employeeScope, now, pick } from '../shared.ts'
 import type { Ctx, Role, Route, Row } from '../types.ts'
 import { DEFAULT_COMPONENTS, DEFAULT_LEAVE_TYPES, HOLIDAYS_2026 } from '../seed.ts'
 import { payrollRunRow } from './payroll.ts'
+import { taskScope } from './requests.ts'
 
 const ROLES: Role[] = ['karyawan', 'manajer', 'admin_hr', 'owner']
 
@@ -200,6 +201,7 @@ export const coreRoutes: Route[] = [
       const contracts = await all(c, `SELECT k.* FROM contracts k JOIN employees e ON e.id = k.employee_id WHERE k.company_id = ? AND ${scope.sql} AND k.type = 'PKWT' AND k.end_date IS NOT NULL AND e.status IN ('aktif','cuti')`, ...args)
       const latest = new Map<string, Row>()
       for (const k of contracts) if (!latest.has(String(k.employee_id)) || String(k.start_date) > String(latest.get(String(k.employee_id))!.start_date)) latest.set(String(k.employee_id), k)
+      const tasks = c.user.role === 'karyawan' ? null : await taskScope(c, isAdmin(c) ? 'admin' : 'team')
       const latestRun = await first(c, 'SELECT * FROM payroll_runs WHERE company_id = ? ORDER BY period DESC LIMIT 1', c.user.company_id)
       return {
         headcount: await count(`SELECT COUNT(*) n ${base} AND e.status IN ('aktif','cuti')`, ...args),
@@ -207,7 +209,7 @@ export const coreRoutes: Route[] = [
         late_today: await count(`SELECT COUNT(*) n FROM attendance a JOIN employees e ON e.id = a.employee_id WHERE e.company_id = ? AND ${scope.sql} AND a.date = ? AND a.status = 'terlambat'`, ...args, today),
         on_leave_today: await count(`SELECT COUNT(*) n FROM leave_requests l JOIN employees e ON e.id = l.employee_id WHERE e.company_id = ? AND ${scope.sql} AND l.status = 'disetujui' AND ? BETWEEN l.start_date AND l.end_date`, ...args, today),
         pending_approvals: c.user.role === 'karyawan' ? 0
-          : await count(`SELECT COUNT(*) n FROM leave_requests l JOIN employees e ON e.id = l.employee_id WHERE e.company_id = ? AND ${scope.sql} AND l.status = 'menunggu' AND e.id IS NOT ?`, ...args, c.user.employee_id)
+          : await count(`SELECT COUNT(*) n FROM approval_tasks WHERE ${tasks!.sql} AND status = 'menunggu' AND requester_id IS NOT ?`, ...tasks!.args, c.user.employee_id)
           + await count(`SELECT COUNT(*) n FROM attendance_corrections k JOIN attendance a ON a.id = k.attendance_id JOIN employees e ON e.id = a.employee_id WHERE e.company_id = ? AND ${scope.sql} AND k.status = 'diajukan' AND e.id IS NOT ?`, ...args, c.user.employee_id),
         contracts_expiring_60d: [...latest.values()].filter((k) => daysBetween(today, String(k.end_date)) <= 60).length,
         current_payroll: latestRun && c.user.role !== 'karyawan' ? payrollRunRow(latestRun) : null,

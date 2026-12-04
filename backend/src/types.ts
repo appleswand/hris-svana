@@ -42,5 +42,7 @@ export interface Route {
   path: string
   roles?: Role[]
   public?: boolean
+  /** Boleh tanpa token; handler wajib memeriksa c.user sendiri. */
+  optionalAuth?: boolean
   handler: (c: Ctx) => Promise<unknown>
 }

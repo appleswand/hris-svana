@@ -5,6 +5,7 @@ import {
 } from '../rules/time.ts'
 import { assertApprover, employeeScope, idempotent, loadEmployee, notify, now, ownEmployeeId, signedUrl, storeUpload, usersOfEmployees } from '../shared.ts'
 import type { Ctx, Route, Row } from '../types.ts'
+import { cancelApproval, checkDecision, decide, openApproval, pendingTask } from '../approvals.ts'
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
 const shiftRow = (r: Row) => ({ id: r.id, name: r.name, start_time: r.start_time, end_time: r.end_time, break_minutes: r.break_minutes })
@@ -54,7 +55,7 @@ const serviceMonths = (joinDate: string, onDate: string) => {
   return months
 }
 
-async function balances(c: Ctx, employee: Row, year: number) {
+export async function balances(c: Ctx, employee: Row, year: number) {
   const today = jakartaDate()
   const types = await all(c, 'SELECT * FROM leave_types WHERE company_id = ? AND annual_quota IS NOT NULL', c.user.company_id)
   return Promise.all(types.map(async (t) => {
@@ -72,14 +73,6 @@ async function leaveRow(c: Ctx, r: Row) {
     days: Number(r.days), reason: r.reason, attachment_url: await signedUrl(c, r.attachment_key, 3600), status: r.status,
     approver_id: r.approver_id ?? null, decided_at: r.decided_at ?? null, note: r.note ?? null,
   }
-}
-
-async function approverUsers(c: Ctx, employee: Row) {
-  if (employee.manager_id) {
-    const managers = await usersOfEmployees(c, [String(employee.manager_id)])
-    if (managers.length) return managers
-  }
-  return (await all<{ id: string }>(c, "SELECT id FROM users WHERE company_id = ? AND active = 1 AND role = 'admin_hr'", c.user.company_id)).map((u) => u.id)
 }
 
 export const timeRoutes: Route[] = [
@@ -292,7 +285,7 @@ export const timeRoutes: Route[] = [
       const id = crypto.randomUUID()
       await run(c, `INSERT INTO leave_requests (id, company_id, employee_id, leave_type_id, start_date, end_date, days, reason, attachment_key, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, c.user.company_id, employee.id, type.id, input.start_date, input.end_date, days, input.reason, attachment, now())
-      await notify(c, await approverUsers(c, employee), 'Pengajuan cuti baru', `${String(employee.full_name)}: ${String(type.name)} ${days} hari mulai ${input.start_date}.`, '/admin/cuti')
+      await openApproval(c, 'cuti', id, String(employee.id), `${String(employee.full_name)}: ${String(type.name)} ${days} hari mulai ${input.start_date}`, days)
       return json(await leaveRow(c, (await first(c, 'SELECT * FROM leave_requests WHERE id = ?', id))!), 201)
     },
   },
@@ -305,19 +298,26 @@ export const timeRoutes: Route[] = [
       const request = await first(c, `SELECT l.*, e.full_name FROM leave_requests l JOIN employees e ON e.id = l.employee_id WHERE l.id = ? AND l.company_id = ? AND ${scope.sql}`,
         c.params.id, c.user.company_id, ...scope.args) ?? notFound('Pengajuan')
       const note = (await body(c)).note
+      const noteText = typeof note === 'string' && note ? note : null
       if (c.params.action === 'cancel') {
         const own = request.employee_id === c.user.employee_id
         if (!own && !isAdmin(c)) fail(403, 'dilarang', 'Hanya pemohon atau Admin HR yang bisa membatalkan.')
         if (request.status === 'disetujui' && String(request.start_date) <= jakartaDate()) fail(409, 'sudah_berjalan', 'Cuti yang sudah dimulai tidak bisa dibatalkan.')
         if (!['menunggu', 'disetujui'].includes(String(request.status))) fail(409, 'sudah_diproses', 'Pengajuan sudah diproses.')
+        await run(c, 'UPDATE leave_requests SET status = ?, approver_id = NULL, decided_at = ?, note = ? WHERE id = ?', status, now(), noteText, request.id)
+        await cancelApproval(c, 'cuti', String(request.id))
       } else {
-        await assertApprover(c, String(request.employee_id))
-        if (request.status !== 'menunggu') fail(409, 'sudah_diproses', 'Pengajuan sudah diproses atau tidak ditemukan.')
-      }
-      await run(c, 'UPDATE leave_requests SET status = ?, approver_id = ?, decided_at = ?, note = ? WHERE id = ?',
-        status, c.params.action === 'cancel' ? null : c.user.id, now(), typeof note === 'string' && note ? note : null, request.id)
-      if (c.params.action !== 'cancel') {
-        await notify(c, await usersOfEmployees(c, [String(request.employee_id)]), `Cuti ${status}`, `Pengajuan ${String(request.start_date)} s.d. ${String(request.end_date)} ${status}.`, '/app/pengajuan')
+        // Pengajuan Fase 2 punya tugas persetujuan; keputusan lewat mesin alur (bisa bertingkat).
+        const task = await pendingTask(c, 'cuti', String(request.id))
+        if (task) {
+          await checkDecision(c, task, status)
+          await decide(c, task, status as 'disetujui' | 'ditolak', noteText)
+        } else {
+          await assertApprover(c, String(request.employee_id))
+          if (request.status !== 'menunggu') fail(409, 'sudah_diproses', 'Pengajuan sudah diproses atau tidak ditemukan.')
+          await run(c, 'UPDATE leave_requests SET status = ?, approver_id = ?, decided_at = ?, note = ? WHERE id = ?', status, c.user.id, now(), noteText, request.id)
+          await notify(c, await usersOfEmployees(c, [String(request.employee_id)]), `Cuti ${status}`, `Pengajuan ${String(request.start_date)} s.d. ${String(request.end_date)} ${status}.`, '/app/pengajuan')
+        }
       }
       return leaveRow(c, (await first(c, 'SELECT * FROM leave_requests WHERE id = ?', request.id))!)
     },
