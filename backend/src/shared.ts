@@ -1,10 +1,18 @@
 // Fungsi bersama antar-rute: hak akses per karyawan, tautan berkas bertanda tangan, idempotensi.
-import { hmac } from './crypto.ts'
+import { hmac, newToken, sha256Hex } from './crypto.ts'
 import { all, fail, first, isAdmin, json, run } from './http.ts'
 import type { Ctx, Env, Row } from './types.ts'
 import { jakartaStamp } from './rules/time.ts'
 
 export const now = () => jakartaStamp()
+
+/** Token akses baru (hanya hash yang disimpan). Dengan `days`, token berkedaluwarsa (sesi login). */
+export async function issueToken(c: Ctx, userId: string, days?: number) {
+  const token = newToken()
+  await run(c, 'INSERT INTO api_tokens (id, user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)',
+    crypto.randomUUID(), userId, await sha256Hex(token), now(), days ? jakartaStamp(Date.now() + days * 86_400_000) : null)
+  return token
+}
 
 /** Klausa WHERE untuk karyawan yang boleh dilihat pengguna: admin semua, manajer timnya, karyawan dirinya. */
 export function employeeScope(c: Ctx, column = 'e.id') {
