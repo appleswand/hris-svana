@@ -169,7 +169,7 @@ export const payrollRoutes: Route[] = [
       const pr = await loadRun(c, c.params.id)
       if (!['dikunci', 'dibayar'].includes(String(pr.status))) fail(409, 'belum_dikunci', 'Kunci periode sebelum mengirim slip.')
       const employeeIds = (await all(c, 'SELECT employee_id FROM payslips WHERE run_id = ?', pr.id)).map((r) => String(r.employee_id))
-      await notify(c, await usersOfEmployees(c, employeeIds), `Slip gaji ${String(pr.period)} sudah tersedia`, 'Buka menu Slip untuk melihat rinciannya.', '/app/slip')
+      await notify(c, await usersOfEmployees(c, employeeIds), `Slip gaji ${String(pr.period)} sudah tersedia`, 'Buka menu Slip untuk melihat rinciannya.', '/app/slip-gaji')
       return payrollRunRow(pr)
     },
   },
