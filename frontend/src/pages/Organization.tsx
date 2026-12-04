@@ -8,6 +8,7 @@ import { getLeaveTypes } from '../api/leave'
 import { useSession } from '../components/session'
 import { Badge, Data, Empty, Failure, Field, Heading, MaskedText, Table, initials } from '../components/ui'
 import { date } from '../format'
+import { MyAccount } from './Accounts'
 
 export function Organization() {
   const units = useQuery({ queryKey: ['units'], queryFn: getUnits })
@@ -89,6 +90,7 @@ export function Profile({ logout }: { logout: () => void }) {
       <div><dt>{translate("Rekening")}</dt><dd><MaskedText value={person.bank_account_masked} /></dd></div>
     </dl>}</Data> : <Empty title={translate("Profil karyawan belum tersedia")} />}
   </section>
+  <MyAccount />
     {id && <section className="panel section"><h2>{translate("Kontrak")}</h2><Data query={contracts}>{({ data }) => <Table headings={[translate("Jenis"),translate("Mulai"),translate("Berakhir")]} rows={data.map((item) => ({ id: item.id, cells: [item.type, date(item.start_date), date(item.end_date)] }))} />}</Data></section>}
     <Link className="button full" to="/app/privasi">{translate("Pusat privasi")}</Link><button className="full" onClick={logout}>{translate("Keluar")}</button>
   </>

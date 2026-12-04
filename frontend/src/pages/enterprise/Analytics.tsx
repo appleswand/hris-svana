@@ -82,10 +82,10 @@ export function Analytics() {
     <div className="stack">
       <Heading title={t('Analitik tenaga kerja', 'Workforce analytics')} />
       <Panel title={t('Risiko resign per unit', 'Attrition risk by unit')}>
-        <small>{t('Saran AI', 'AI suggestion')}</small>
+        <small>{t('Skor berbasis aturan', 'Rule-based score')}</small>
         <p>
           {t(
-            'Prediksi, bukan kepastian. Jangan dipakai sebagai dasar sanksi.',
+            'Perkiraan berbasis aturan, bukan kepastian. Jangan dipakai sebagai dasar sanksi.',
             'Forecast only. Do not use as grounds for sanctions.',
           )}
         </p>
@@ -113,7 +113,7 @@ export function Analytics() {
                         aria-pressed={id === unit}
                         onClick={() => setUnit(id)}
                       >
-                        {id} · {level}
+                        {rows.find((r) => r.org_unit_id === id)?.org_unit_name ?? id} · {level}
                       </button>
                     )
                   },

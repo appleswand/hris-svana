@@ -27,8 +27,8 @@ export function Careers() {
     <main className="career">
       <header className="section">
         <Link className="brand" to="/karier">
-          <img src="/icon-192.png" alt="" /> {translate("SVANA")} </Link>
-        <Heading title={translate("Karier di Svana")} description={translate("Yayasan Sava Vana Nawa")} />
+          <img src="/logo.png" alt="" /> {translate("SVANA")} </Link>
+        <Heading title={translate("Lowongan kerja")} description={translate("Lowongan yang sedang dibuka. Kirim lamaran langsung dari halaman ini.")} />
       </header>
       <Rows kind="jobs" scope="public">
         {(jobs) => {
@@ -177,13 +177,13 @@ function CandidateDetail({ application }: { application: Application }) {
               </p>
               <iframe sandbox="" title={'CV ' + c.full_name} src={c.cv_url} className="doc-view" />
               <a href={c.cv_url} download> {translate("Unduh CV")} </a>
-              <h3>{translate("Penilaian AI")}</h3><Badge value="Saran AI"/>
+              <h3>{translate("Penilaian otomatis")}</h3><Badge value="berbasis_aturan"/>
               <p>{application.ai_score ?? 'Skor belum tersedia'}</p>
               {application.ai_reasons.map((reason) => (
                 <p key={reason}>{reason}</p>
               ))}
               <Action
-                label={application.hr_override ? 'Skor AI diabaikan' : 'Abaikan skor AI'}
+                label={application.hr_override ? 'Skor otomatis diabaikan' : 'Abaikan skor otomatis'}
                 disabled={application.hr_override}
                 perform={() => saveRow('applications', { ...application, hr_override: true }, application.id)}
               />
