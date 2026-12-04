@@ -19,6 +19,8 @@ async function issueToken(c: Ctx, userId: string) {
 export const companyRow = (row: Row) => ({
   id: row.id, name: row.name, npwp_masked: row.npwp_masked, logo_url: row.logo_url ?? null, timezone: 'Asia/Jakarta',
   payroll_cutoff_day: row.payroll_cutoff_day, umk: row.umk ?? null, jkk_rate: row.jkk_rate, late_grace_minutes: row.late_grace_minutes,
+  wallet_enabled: row.wallet_enabled === 1, nonprofit_mode: row.nonprofit_mode === 1, ewa_limit_pct: row.ewa_limit_pct, ewa_fee: row.ewa_fee,
+  donation_partners: JSON.parse(String(row.donation_partners ?? '[]')),
 })
 
 const locationRow = (row: Row) => ({ id: row.id, name: row.name, address: row.address, lat: row.lat, lng: row.lng, radius_m: row.radius_m })
@@ -92,7 +94,26 @@ export const coreRoutes: Route[] = [
   {
     method: 'PATCH', path: '/company', roles: ADMIN,
     async handler(c) {
-      const data = pick(await body(c), ['name', 'payroll_cutoff_day', 'umk', 'jkk_rate', 'late_grace_minutes', 'npwp'])
+      const data = pick(await body(c), ['name', 'payroll_cutoff_day', 'umk', 'jkk_rate', 'late_grace_minutes', 'npwp',
+        'wallet_enabled', 'nonprofit_mode', 'ewa_limit_pct', 'ewa_fee', 'donation_partners'])
+      for (const flag of ['wallet_enabled', 'nonprofit_mode']) {
+        if (data[flag] === undefined) continue
+        if (c.user.role !== 'owner') fail(403, 'dilarang', 'Hanya Pemilik yang bisa menyalakan atau mematikan fitur Dompet dan Mode nirlaba.')
+        data[flag] = bool(data[flag]) ? 1 : 0
+      }
+      if (data.ewa_limit_pct !== undefined && !(Number.isInteger(data.ewa_limit_pct) && Number(data.ewa_limit_pct) >= 0 && Number(data.ewa_limit_pct) <= 50)) {
+        fail(422, 'validasi', 'Batas EWA 0–50% dari gaji yang sudah diperoleh.', { ewa_limit_pct: 'Isi 0–50.' })
+      }
+      if (data.ewa_fee !== undefined && !(Number.isInteger(data.ewa_fee) && Number(data.ewa_fee) >= 0 && Number(data.ewa_fee) <= 50_000)) {
+        fail(422, 'validasi', 'Biaya EWA Rp0–Rp50.000 per pencairan.', { ewa_fee: 'Isi 0–50000.' })
+      }
+      if (data.donation_partners !== undefined) {
+        const partners = data.donation_partners
+        if (!Array.isArray(partners) || partners.length > 20 || partners.some((p) => typeof p !== 'string' || !p.trim() || p.length > 100)) {
+          fail(422, 'validasi', 'Daftar lembaga mitra: maks. 20 nama.', { donation_partners: 'Isi daftar nama lembaga.' })
+        }
+        data.donation_partners = JSON.stringify((partners as string[]).map((p) => p.trim()))
+      }
       if (data.payroll_cutoff_day !== undefined && !(Number(data.payroll_cutoff_day) >= 1 && Number(data.payroll_cutoff_day) <= 31)) {
         fail(422, 'validasi', 'Tanggal tutup payroll harus 1–31.', { payroll_cutoff_day: 'Isi angka 1–31.' })
       }

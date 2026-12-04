@@ -1,8 +1,12 @@
 // Titik masuk Cloudflare Worker: CORS, autentikasi token, pencocokan rute, format error.
 import { sha256Hex } from './crypto.ts'
 import { HttpError, json } from './http.ts'
+import { assistantRoutes } from './routes/assistant.ts'
 import { coreRoutes } from './routes/core.ts'
 import { employeeRoutes } from './routes/employees.ts'
+import { engagementRoutes } from './routes/engagement.ts'
+import { featureRoutes } from './routes/features.ts'
+import { growthRoutes } from './routes/growth.ts'
 import { exportFile, peopleRoutes } from './routes/people.ts'
 import { payrollRoutes } from './routes/payroll.ts'
 import { requestRoutes } from './routes/requests.ts'
@@ -12,7 +16,8 @@ import type { Ctx, Env, Route, User } from './types.ts'
 
 const PREFIX = '/api/v1'
 
-const compiled = [...coreRoutes, ...employeeRoutes, ...timeRoutes, ...payrollRoutes, ...requestRoutes, ...peopleRoutes].map((route) => ({
+const compiled = [...coreRoutes, ...employeeRoutes, ...timeRoutes, ...payrollRoutes, ...requestRoutes, ...peopleRoutes,
+  ...assistantRoutes, ...growthRoutes, ...engagementRoutes, ...featureRoutes].map((route) => ({
   route,
   pattern: new RegExp('^' + route.path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'),
 }))

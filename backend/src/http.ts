@@ -51,6 +51,14 @@ export function required(data: Row, keys: string[]) {
   if (Object.keys(fields).length) fail(422, 'validasi', 'Periksa kembali isian Anda.', fields)
 }
 
+/** Teks wajib dengan batas panjang; error per-field memakai envelope Fase 1. */
+export function textField(data: Row, key: string, max: number, min = 1) {
+  const value = typeof data[key] === 'string' ? (data[key] as string).trim() : ''
+  if (value.length < min) fail(422, 'validasi', 'Periksa kembali isian Anda.', { [key]: min > 1 ? `Minimal ${min} karakter.` : 'Wajib diisi.' })
+  if (value.length > max) fail(422, 'validasi', 'Periksa kembali isian Anda.', { [key]: `Maksimal ${max} karakter.` })
+  return value
+}
+
 export const ADMIN: Role[] = ['admin_hr', 'owner']
 export const isAdmin = (c: Ctx) => ADMIN.includes(c.user.role)
 export const bool = (value: unknown) => value === 1 || value === true || value === '1' || value === 'true'

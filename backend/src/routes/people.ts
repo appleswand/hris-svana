@@ -5,7 +5,7 @@ import { ADMIN, all, body, bool, fail, first, form, isAdmin, json, list, notFoun
 import { bookValue } from '../rules/labor.ts'
 import { annualTax, terRate, type TerCategory } from '../rules/tax.ts'
 import { isDate, jakartaDate } from '../rules/time.ts'
-import { loadEmployee, notify, now, ownEmployeeId, signedUrl, storeUpload, usersOfEmployees } from '../shared.ts'
+import { loadEmployee, notify, now, ownEmployeeId, signedUrl, storeHtml, storeUpload, usersOfEmployees } from '../shared.ts'
 import type { Ctx, Env, Route, Row } from '../types.ts'
 import { csv } from './payroll.ts'
 import { ownerFilter, scopeOf } from './requests.ts'
@@ -16,7 +16,6 @@ const OWNERS = ['karyawan', 'atasan', 'admin_hr', 'it']
 const STAGES = ['baru', 'screening', 'interview', 'tes', 'offer', 'diterima', 'ditolak']
 const TYPES = ['PKWTT', 'PKWT', 'harian', 'magang', 'relawan']
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!))
 const rp = (n: number) => 'Rp' + n.toLocaleString('id-ID')
 
 /** Isi template ({{nama}}, {{perusahaan}}, {{tanggal}}, {{gaji}}, {{tanggal_mulai}}, {{jabatan}}) lalu simpan sebagai HTML di R2. */
@@ -24,12 +23,7 @@ async function renderDocument(c: Ctx, title: string, text: string, vars: Record<
   const company = await first(c, 'SELECT name FROM companies WHERE id = ?', c.user.company_id)
   const all = { perusahaan: String(company?.name ?? ''), tanggal: jakartaDate(), ...vars }
   const filled = text.replace(/\{\{\s*(\w+)\s*\}\}/g, (match, key: string) => all[key as keyof typeof all] ?? match)
-  const html = `<!doctype html><html lang="id"><meta charset="utf-8"><title>${esc(title)}</title>
-<style>body{font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 16px;line-height:1.6;color:#1c2430}</style>
-<h1>${esc(title)}</h1>${esc(filled).split('\n').map((line) => `<p>${line || '&nbsp;'}</p>`).join('')}</html>`
-  const key = `${c.user.company_id}/documents/${crypto.randomUUID()}.html`
-  await c.env.FILES.put(key, new TextEncoder().encode(html).buffer as ArrayBuffer, { httpMetadata: { contentType: 'text/html; charset=utf-8' } })
-  return key
+  return storeHtml(c, 'documents', title, filled.split('\n'))
 }
 
 const noteRow = (r: Row) => ({ id: r.id, parent_id: r.parent_id, text: r.text, date: r.date })
