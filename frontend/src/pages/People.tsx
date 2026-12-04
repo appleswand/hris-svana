@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Plus, Search, Upload } from 'lucide-react'
 import { getContracts, getEmployee, getEmployees, getPayItems, getPositions, getUnits, saveEmployee, savePayItems, type EmployeeInput } from '../api/employees'
 import { getComponents } from '../api/payroll'
+import { getProjects } from '../api/modules'
 import { importEmployees, previewEmployeeImport } from '../api/employee-import'
 import { getAttendance } from '../api/attendance'
 import { getBalances, getLeaves } from '../api/leave'
@@ -130,6 +131,7 @@ function EmployeeForm({ person, onDone }: { person?: Employee; onDone?: () => vo
   const positions = useQuery({ queryKey: ['positions'], queryFn: getPositions })
   const locations = useQuery({ queryKey: ['locations'], queryFn: getLocations })
   const managers = useQuery({ queryKey: ['employees', 'atasan'], queryFn: () => getEmployees({ status: 'aktif', per_page: 100 }) })
+  const projects = useQuery({ queryKey: ['projects'], queryFn: getProjects })
   const [unit, setUnit] = useState(person?.org_unit_id ?? '')
   const [step, setStep] = useState(0)
   const mutation = useMutation({
@@ -149,7 +151,7 @@ function EmployeeForm({ person, onDone }: { person?: Employee; onDone?: () => vo
     if (step < 3) return setStep(step + 1)
     const values = Object.fromEntries(new FormData(form)) as unknown as EmployeeInput
     // NIK, NPWP, rekening, atasan: kosong berarti tidak diubah (nilai lama tersimpan terenkripsi di mesin).
-    for (const key of ['nik', 'npwp', 'bank_name', 'bank_account', 'manager_id'] as const) if (!values[key]) delete values[key]
+    for (const key of ['nik', 'npwp', 'bank_name', 'bank_account', 'manager_id', 'project_id'] as const) if (!values[key]) delete values[key]
     mutation.mutate({ ...values, email: values.email || null })
   }
   const textFields = [
@@ -167,6 +169,7 @@ function EmployeeForm({ person, onDone }: { person?: Employee; onDone?: () => vo
         </div><div hidden={step !== 2} className="form-grid wizard-step">
         <Field label={translate("Unit kerja")} field="org_unit_id" error={mutation.error}><select name="org_unit_id" value={unit} onChange={(e) => setUnit(e.target.value)} required><option value="">{translate("Pilih unit")}</option>{unitList.data.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
         <Field label={translate("Jabatan")} field="position_id" error={mutation.error}><select key={unit} name="position_id" defaultValue={person?.org_unit_id === unit ? person?.position_id : ''} required><option value="">{translate("Pilih jabatan")}</option>{positionList.data.filter((item) => item.org_unit_id === unit).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
+        {!!projects.data?.data.length && <Field label={translate("Proyek/program (penanggung biaya)")} field="project_id" error={mutation.error}><select name="project_id" defaultValue={(person as { project_id?: string } | undefined)?.project_id ?? ''}><option value="">—</option>{projects.data.data.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>}
         <Field label={translate("Lokasi kerja")} field="work_location_id" error={mutation.error}><select name="work_location_id" defaultValue={person?.work_location_id} required>{locationList.data.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
         </div><div hidden={step !== 1} className="form-grid wizard-step">
         <Field label={translate("Tanggal mulai")} field="join_date" error={mutation.error}><input name="join_date" type="date" defaultValue={person?.join_date} required /></Field>

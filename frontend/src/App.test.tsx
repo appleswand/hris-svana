@@ -150,3 +150,7 @@ it('menampilkan layar kiosk yang belum disiapkan',async()=>{
  visit('/kiosk')
  expect(await screen.findByRole('heading',{name:'Kiosk belum disiapkan'})).toBeVisible()
 })
+it.each([['analitik-pemilik','Analitik Pemilik'],['proyek','Proyek dan program'],['lisensi','Lisensi profesi'],['upah-variabel','Upah variabel']])('membuka modul %s',async(path,title)=>{
+ visit('/admin/'+path,'owner')
+ expect(await screen.findByRole('heading',{name:title,level:1})).toBeVisible()
+})

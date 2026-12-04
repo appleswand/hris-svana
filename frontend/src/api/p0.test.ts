@@ -41,3 +41,14 @@ it('kode kiosk dan absen QR versi demo', async () => {
   expect((await attendWithQr(code.code)).check_in_method).toBe('kiosk')
   await expect(attendWithQr('salah')).rejects.toThrow()
 })
+
+it('modul organisasi versi demo: proyek, upah variabel, lisensi, analitik', async () => {
+  const m = await import('./modules')
+  const project = await m.createProject({ name: 'Outlet Wage', kind: 'outlet', monthly_budget: 10_000_000 })
+  expect((await m.getProjects()).data.some((p) => p.id === project.id)).toBe(true)
+  await m.saveVariablePay([{ employee_id: 'e1', period: '2026-12', component_id: 'c1', quantity: 12, rate: 75_000, description: 'Jaga', project_id: project.id }])
+  expect((await m.getVariablePay('2026-12')).data[0].amount).toBe(900_000)
+  const cred = await m.createCredential({ employee_id: 'e1', name: 'STR', expires_on: '2027-01-01' })
+  expect(cred.number).toBeNull()
+  expect((await m.getOwnerAnalytics('2026-12')).overtime_hours).toHaveLength(6)
+})

@@ -5,7 +5,8 @@ export type ISODateTime = string; // '2026-12-04T08:05:00+07:00'
 export type Role = 'karyawan' | 'manajer' | 'admin_hr' | 'owner';
 
 export interface Company { id: ID; name: string; npwp_masked: string; logo_url: string | null; timezone: 'Asia/Jakarta'; payroll_cutoff_day: number;
-  deduct_unpaid?: boolean; face_liveness?: boolean; } // pilihan Pemilik, KONTRAK P0
+  deduct_unpaid?: boolean; face_liveness?: boolean; org_type?: OrgType; } // pilihan Pemilik, KONTRAK P0/modul
+export type OrgType = 'umum' | 'pt_cv' | 'koperasi' | 'yayasan' | 'sekolah' | 'klinik' | 'kontraktor'
 export interface Me { user_id: ID; employee_id: ID | null; full_name: string; role: Role; company: Company;
   login?: string | null; must_change_password?: number | boolean; } // login & must_change_password: KONTRAK akun (backend 0005)
 export interface OrgUnit { id: ID; name: string; parent_id: ID | null; head_employee_id: ID | null; }

@@ -1,5 +1,6 @@
 import { download, endpoint, list, params, useMock } from './client'
 import { company } from '../mocks/data'
+import type { OrgType } from '../types'
 
 // TODO kontrak
 export interface Holiday {
@@ -19,7 +20,7 @@ export const saveCompany = (input: { name: string; payroll_cutoff_day: number })
   endpoint('/company', () => Object.assign(company, input), 'PATCH', input)
 
 /** Pilihan khusus Pemilik: potongan hari tanpa upah dan wajib cek wajah hidup saat absen. */
-export const saveOwnerPolicy = (input: { deduct_unpaid?: boolean; face_liveness?: boolean }) =>
+export const saveOwnerPolicy = (input: { deduct_unpaid?: boolean; face_liveness?: boolean; org_type?: OrgType }) =>
   endpoint('/company', () => Object.assign(company, input), 'PATCH', input)
 
 /** Unduh cadangan database terbaru (dibuat otomatis setiap malam). Khusus Pemilik. */

@@ -9,6 +9,7 @@ import { useSession } from '../components/session'
 import { Badge, Data, Empty, Failure, Field, Heading, MaskedText, Table, initials } from '../components/ui'
 import { date } from '../format'
 import { MyAccount } from './Accounts'
+import type { OrgType } from '../types'
 import { InstallApp } from '../components/InstallApp'
 
 export function Organization() {
@@ -146,7 +147,11 @@ function OwnerPolicy() {
   const save = useMutation({ mutationFn: saveOwnerPolicy, onSuccess: () => client.invalidateQueries({ queryKey: ['session'] }) })
   const backup = useMutation({ mutationFn: downloadBackup })
   if (me.role !== 'owner') return null
+  const org = me.company.org_type ?? 'umum'
   return <section className="panel section"><h2>{translate("Kebijakan Pemilik")}</h2>
+    <Field label={translate("Jenis organisasi")}><select value={org} disabled={save.isPending} onChange={(e) => save.mutate({ org_type: e.target.value as OrgType })}>
+      {Object.entries(ORG_LABELS).map(([value, label]) => <option key={value} value={value}>{translate(label)}</option>)}</select></Field>
+    <p>{translate("Modul yang disarankan (dikelola Admin HR):")} {ORG_MODULES[org].map((m) => translate(m)).join(', ')}.</p>
     <label className="check"><input type="checkbox" checked={!!me.company.deduct_unpaid} disabled={save.isPending}
       onChange={(e) => save.mutate({ deduct_unpaid: e.target.checked })} /> {translate("Potong gaji untuk alpa dan cuti tanpa upah")}</label>
     <p>{translate("Upah tetap dikurangi sebanding hari kerja yang tidak dibayar. Pastikan aturan ini tertulis di Peraturan Perusahaan atau perjanjian kerja.")}</p>
@@ -173,4 +178,17 @@ function UnpaidLeave() {
         <button disabled={create.isPending} onClick={() => create.mutate({ name: 'Cuti tanpa upah', paid: false })}>{translate("Tambah jenis Cuti tanpa upah")}</button></>}
     {create.error && <Failure error={create.error} />}
   </section>
+}
+
+const ORG_LABELS: Record<OrgType, string> = { umum: 'Umum', pt_cv: 'PT/CV (dagang, jasa, ritel, F&B)', koperasi: 'Koperasi', yayasan: 'Yayasan, perkumpulan, lembaga sosial',
+  sekolah: 'Sekolah atau pesantren', klinik: 'Klinik atau layanan kesehatan', kontraktor: 'Kontraktor atau usaha berbasis proyek' }
+const base = ['Absen QR (Lokasi kerja)', 'Laporan harian dan KPI']
+const ORG_MODULES: Record<OrgType, string[]> = {
+  umum: base,
+  pt_cv: ['Komisi dan insentif (Upah variabel)', 'Outlet/cabang (Proyek dan program)', ...base],
+  koperasi: ['Simpanan wajib (Komponen gaji)', 'Pinjaman anggota yang dicicil', ...base],
+  yayasan: ['Program nirlaba dan relawan', 'Biaya per program (Proyek dan program)', ...base],
+  sekolah: ['Honor per jam mengajar (Upah variabel)', 'Kelas/rombel (Proyek dan program)', ...base],
+  klinik: ['STR dan SIP (Lisensi profesi)', 'Honor jaga (Upah variabel)', ...base],
+  kontraktor: ['Biaya per proyek (Proyek dan program)', 'Upah borongan (Upah variabel)', ...base],
 }

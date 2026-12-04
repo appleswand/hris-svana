@@ -93,6 +93,7 @@ export function EmployeeRequests() {
           title={translate("Ajukan kasbon")}
           inputs={[
             { key: 'principal', label: 'Pokok kasbon (Rp)', type: 'number', min: 1 },
+            { key: 'tenor', label: 'Dicicil berapa bulan (1–24)', type: 'number', min: 1, value: 1 },
             { key: 'reason', label: 'Alasan', type: 'textarea' },
           ]}
           label={translate("Kirim pengajuan")}
