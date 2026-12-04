@@ -4,14 +4,15 @@ Mesin HRIS: database, hitung gaji, PPh 21, BPJS, absensi, cuti, dan hak akses. B
 
 - Kode tanpa library pihak ketiga saat berjalan. Hanya `wrangler` (alat deploy Cloudflare) yang dipasang saat pengembangan.
 - Semua alamat API diawali `/api/v1`, sesuai kontrak di `frontend/AGENTS.md`.
-- Keputusan kontrak dan jawaban atas `frontend/docs/CONTRACT_REQUESTS.md` ada di [docs/KONTRAK_FASE_1.md](docs/KONTRAK_FASE_1.md).
+- Keputusan kontrak dan jawaban atas `frontend/docs/CONTRACT_REQUESTS.md` ada di [docs/KONTRAK_FASE_1.md](docs/KONTRAK_FASE_1.md) dan [docs/KONTRAK_FASE_2.md](docs/KONTRAK_FASE_2.md).
 
 ## Isi folder
 
 | Path | Isi |
 | --- | --- |
 | `src/index.ts` | Titik masuk: CORS, cek token, pencocokan rute, format error |
-| `src/routes/` | Endpoint per modul: `core`, `employees`, `time` (absen & cuti), `payroll` |
+| `src/routes/` | Endpoint per modul: `core`, `employees`, `time` (absen & cuti), `payroll`, `requests` (Fase 2: alur, lembur, klaim, kasbon, resign), `people` (Fase 2: onboarding, aset, rekrutmen, dokumen, pajak) |
+| `src/approvals.ts` | Mesin alur persetujuan bertingkat |
 | `src/rules/` | Aturan bisnis murni: TER & Pasal 17 (`tax.ts`), BPJS, slip gaji, tanggal & geofence, pembaca XLSX |
 | `src/seed.ts` | Data bawaan: komponen gaji, jenis cuti, libur nasional & cuti bersama 2026 |
 | `migrations/` | Skema database |
@@ -86,6 +87,19 @@ Skrip mengerjakan langkah 1–9 di bawah dan bisa dijalankan ulang bila terhenti
    Jawabannya berisi `token`. Simpan di pengelola kata sandi. Token ini dipakai untuk masuk sebagai Pemilik.
 10. Sambungkan tampilan: di Cloudflare Pages (proyek frontend) > Settings > Environment variables, isi `VITE_USE_MOCK=false` dan `VITE_API_URL=https://hris-svana-api.<akun>.workers.dev`. Lalu deploy ulang tampilan.
 
+## Memperbarui mesin ke versi terbaru
+
+Setiap ada perubahan baru di `main` (misalnya Fase 2), jalankan di Terminal:
+
+```sh
+cd hris-svana
+git pull
+cd backend
+bash scripts/pasang.sh
+```
+
+Skrip akan menambah tabel baru, memasang ulang mesin, dan melewati langkah yang sudah selesai (rahasia dan akun Pemilik tidak dibuat ulang).
+
 ## Membuat akun karyawan
 
 Fase 1 belum punya layar kelola akun. Sementara ini, buat lewat Terminal memakai token Pemilik:
@@ -119,7 +133,7 @@ npx wrangler d1 execute hris-svana --remote --command \
 
 - **Pengenalan wajah belum ada.** Selfie disimpan untuk diperiksa manusia; `face_match` selalu `belum`.
 - **PPh 21 dihitung otomatis hanya untuk pegawai tetap** (PKWTT/PKWT bulanan). Pegawai harian, magang, dan relawan diberi catatan untuk dihitung manual.
-- **Belum ada:** PPh 21 DTP, karyawan keluar di tengah tahun (masa pajak terakhir selain Desember), lembur, potongan tidak hadir, ekspor Coretax, dan PDF slip. Semuanya direncanakan di Fase 2.
+- **Belum ada:** PPh 21 DTP, karyawan keluar di tengah tahun (masa pajak terakhir selain Desember), upah lembur di slip gaji, potongan tidak hadir, template impor resmi Coretax (baru rekap CSV), PDF slip, OCR struk, skor AI kandidat, dan tanda tangan elektronik tersertifikasi.
 - **Periode payroll mengikuti bulan kalender.** Tanggal tutup payroll baru disimpan, belum dipakai menghitung.
 - **Login memakai token akses**, sesuai layar login di frontend. Login dengan nomor WhatsApp atau email + OTP bisa ditambahkan nanti.
 - **Hitungan pajak dan BPJS sudah diuji dengan contoh**, tetapi wajib dicocokkan dengan konsultan pajak atau payroll lama, setidaknya 2 bulan paralel, sebelum dipakai menggaji orang.

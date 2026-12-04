@@ -6,6 +6,7 @@ import { periodBounds } from './time.ts'
 export interface PayItem {
   component_id: string; code: string; name: string
   kind: 'pendapatan' | 'potongan'; taxable: boolean; recurring: boolean; bpjs_base: boolean; amount: number
+  note?: string // penjelasan khusus, mis. klaim atau cicilan kasbon
 }
 
 export interface SystemComponents { jht: string; jp: string; kes: string; pph21: string }
@@ -52,7 +53,7 @@ export function calculatePayslip(input: CalcInput): Payslip {
     if (amount === 0) continue
     const note = item.kind === 'pendapatan' && item.recurring && prorate
       ? `${rp(item.amount)} × ${Math.round(factor * daysInMonth)}/${daysInMonth} hari karena mulai bekerja ${employee.join_date}.`
-      : 'Nilai tetap dari data gaji karyawan.'
+      : item.note ?? 'Nilai tetap dari data gaji karyawan.'
     lines.push({ component_id: item.component_id, name: item.name, kind: item.kind, amount, explanation: note })
     if (item.kind === 'pendapatan') {
       gross += amount

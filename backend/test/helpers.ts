@@ -1,5 +1,5 @@
 // Pengganti D1 (node:sqlite) dan R2 (memori) agar Worker bisa diuji penuh tanpa Cloudflare.
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import type { D1Database, D1PreparedStatement, Env, R2Bucket } from '../src/types.ts'
 
@@ -7,7 +7,8 @@ type SqlValue = string | number | null | bigint | Uint8Array
 
 export function memoryD1(): D1Database {
   const db = new DatabaseSync(':memory:')
-  db.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'))
+  const dir = new URL('../migrations/', import.meta.url)
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) db.exec(readFileSync(new URL(file, dir), 'utf8'))
   const toSql = (v: unknown): SqlValue => v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v as SqlValue
   const make = (sql: string, args: SqlValue[] = []): D1PreparedStatement => ({
     bind: (...values: unknown[]) => make(sql, values.map(toSql)),
@@ -105,4 +106,27 @@ export async function makeXlsx(rows: string[][]) {
     'xl/sharedStrings.xml': `<sst>${strings.map((s) => `<si><t xml:space="preserve">${escapeXml(s)}</t></si>`).join('')}</sst>`,
     'xl/worksheets/sheet1.xml': `<worksheet><sheetData>${sheetRows}</sheetData></worksheet>`,
   })
+}
+
+// Klien uji: memanggil Worker langsung dan mengurai JSON.
+export type Data = Record<string, any>
+export function client(worker: { fetch(req: Request, env: Env): Promise<Response> }, env: Env) {
+  return async function call(method: string, path: string, opts: { token?: string; json?: unknown; form?: FormData; headers?: Record<string, string> } = {}) {
+    const headers: Record<string, string> = { ...opts.headers }
+    if (opts.token) headers.Authorization = `Bearer ${opts.token}`
+    if (opts.json !== undefined) headers['Content-Type'] = 'application/json'
+    const res = await worker.fetch(new Request('https://api.test/api/v1' + path, {
+      method, headers, body: opts.form ?? (opts.json !== undefined ? JSON.stringify(opts.json) : undefined),
+    }), env)
+    const text = await res.text()
+    let data: Data = {}
+    try { data = JSON.parse(text) } catch { data = { text } }
+    return { status: res.status, data, res }
+  }
+}
+
+export const formOf = (fields: Record<string, string | Blob>) => {
+  const f = new FormData()
+  for (const [k, v] of Object.entries(fields)) f.append(k, v)
+  return f
 }

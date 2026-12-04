@@ -3,14 +3,16 @@ import { sha256Hex } from './crypto.ts'
 import { HttpError, json } from './http.ts'
 import { coreRoutes } from './routes/core.ts'
 import { employeeRoutes } from './routes/employees.ts'
+import { exportFile, peopleRoutes } from './routes/people.ts'
 import { payrollRoutes } from './routes/payroll.ts'
+import { requestRoutes } from './routes/requests.ts'
 import { timeRoutes } from './routes/time.ts'
 import { now, serveSignedFile } from './shared.ts'
 import type { Ctx, Env, Route, User } from './types.ts'
 
 const PREFIX = '/api/v1'
 
-const compiled = [...coreRoutes, ...employeeRoutes, ...timeRoutes, ...payrollRoutes].map((route) => ({
+const compiled = [...coreRoutes, ...employeeRoutes, ...timeRoutes, ...payrollRoutes, ...requestRoutes, ...peopleRoutes].map((route) => ({
   route,
   pattern: new RegExp('^' + route.path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'),
 }))
@@ -43,7 +45,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
   if (!url.pathname.startsWith(PREFIX)) return json({ error: { code: 'tidak_ditemukan', message: 'Alamat tidak dikenal.' } }, 404)
   const path = url.pathname.slice(PREFIX.length) || '/'
   if (path === '/health') return json({ ok: true })
-  if (path === '/files' && req.method === 'GET') return serveSignedFile(env, url)
+  if (path === '/files' && req.method === 'GET') return serveSignedFile(env, url, exportFile)
 
   const matches = compiled.filter(({ pattern }) => pattern.test(path))
   const match = matches.find(({ route }) => route.method === req.method)
@@ -54,8 +56,8 @@ async function handle(req: Request, env: Env): Promise<Response> {
   }
   const { route, pattern } = match
   const user = route.public ? null : await authenticate(env, req)
-  if (!route.public && !user) return json({ error: { code: 'tidak_berwenang', message: 'Sesi tidak berlaku. Silakan masuk kembali.' } }, 401)
-  if (route.roles && !route.roles.includes(user!.role)) return json({ error: { code: 'dilarang', message: 'Anda tidak punya akses ke fitur ini.' } }, 403)
+  if (!route.public && !route.optionalAuth && !user) return json({ error: { code: 'tidak_berwenang', message: 'Sesi tidak berlaku. Silakan masuk kembali.' } }, 401)
+  if (route.roles && (!user || !route.roles.includes(user.role))) return json({ error: { code: 'dilarang', message: 'Anda tidak punya akses ke fitur ini.' } }, 403)
 
   const params = Object.fromEntries(Object.entries(pattern.exec(path)!.groups ?? {}).map(([k, v]) => [k, decodeURIComponent(v)]))
   const ctx: Ctx = { env, req, url, params, user: user! }
