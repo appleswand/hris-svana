@@ -1,0 +1,28 @@
+# Pemeriksaan otomatis setiap push/PR: tes & typecheck mesin, lint/build/tes tampilan.
+name: CI
+on:
+  push:
+    branches: ['**']
+  pull_request:
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: npx tsc -p .
+      - run: npm test
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
