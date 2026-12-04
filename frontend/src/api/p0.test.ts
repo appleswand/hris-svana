@@ -1,0 +1,35 @@
+import { expect, it } from 'vitest'
+import { getDailyReports, getReportForm, reviewDailyReport, submitDailyReport } from './daily'
+import { createObjective, getPerformance } from './performance'
+import { getAttendance, reviewAttendance } from './attendance'
+import { createLeaveType, getLeaveTypes } from './leave'
+import { saveOwnerPolicy } from './company'
+import { createPayroll } from './payroll'
+
+it('laporan harian versi demo: kirim lalu validasi', async () => {
+  const krs = (await getReportForm()).data
+  expect(krs.length).toBeGreaterThan(0)
+  const report = await submitDailyReport({ activities: 'Mendampingi kelas warga di Wage.', metrics: { [krs[0].key_result_id]: 2 } })
+  expect(report.status).toBe('diajukan')
+  await expect(reviewDailyReport(report.id, { status: 'dikoreksi', metrics: { [krs[0].key_result_id]: 1 } })).rejects.toThrow()
+  const done = await reviewDailyReport(report.id, { status: 'dikoreksi', metrics: { [krs[0].key_result_id]: 1 }, note: 'Satu kelas tanpa bukti.' })
+  expect(done.approved).toEqual({ [krs[0].key_result_id]: 1 })
+  expect((await getDailyReports({ status: 'dikoreksi' })).data).toHaveLength(1)
+})
+
+it('membuat tujuan dengan target berbobot dan sumber otomatis', async () => {
+  const objective = await createObjective({ owner_kind: 'perusahaan', title: 'Layanan tepat waktu',
+    key_results: [{ title: 'Kehadiran', target: 95, unit: '%', source: 'kehadiran', weight: 2 }] })
+  expect(objective.key_results[0].source).toBe('kehadiran')
+  expect((await getPerformance()).objectives.some((o) => o.id === objective.id)).toBe(true)
+})
+
+it('absen bertanda, cuti tanpa upah, kebijakan Pemilik, THR', async () => {
+  const flagged = (await getAttendance({ flagged: '1' })).data
+  expect(flagged.length).toBeGreaterThan(0)
+  expect((await reviewAttendance(flagged[0].id)).reviewed).toBe(true)
+  await createLeaveType({ name: 'Cuti tanpa upah', paid: false })
+  expect((await getLeaveTypes()).data.some((t) => t.paid === false)).toBe(true)
+  expect((await saveOwnerPolicy({ deduct_unpaid: true })).deduct_unpaid).toBe(true)
+  expect((await createPayroll({ period: '2027-03', include_thr: true })).include_thr).toBe(true)
+})

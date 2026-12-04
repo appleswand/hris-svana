@@ -3,6 +3,12 @@ import type { LeaveRequest } from '../types'
 import { endpoint, list, params } from './client'
 
 export const getLeaveTypes = () => endpoint('/leave-types', () => list(leaveTypes))
+export const createLeaveType = (input: { name: string; paid: boolean; requires_attachment?: boolean; annual_quota?: number | null }) =>
+  endpoint('/leave-types', () => {
+    const type = { id: crypto.randomUUID(), ...input, requires_attachment: !!input.requires_attachment }
+    leaveTypes.push(type)
+    return type
+  }, 'POST', input)
 export const getBalances = (employee_id: string) =>
   endpoint(`/leave-balances${params({ employee_id })}`, () => list(leaveBalances.filter((item) => item.employee_id === employee_id)))
 export const getLeaves = (filters: { employee_id?: string; status?: string; page?:number; per_page?:number } = {}) =>

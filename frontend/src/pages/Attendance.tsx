@@ -2,10 +2,11 @@ import {ResultPages} from '../components/Pagination'
 import {useScopedPage} from '../components/use-scoped-page'
 import { translate } from '../i18n'
 import { ApprovalTimeline } from '../components/ApprovalTimeline'
-import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Camera, LogIn, LogOut } from 'lucide-react'
-import { decideCorrection, getAttendance, requestCorrection } from '../api/attendance'
+import { decideCorrection, getAttendance, getSelfie, requestCorrection, reviewAttendance } from '../api/attendance'
+import { SelfieCapture } from '../components/SelfieCapture'
 import { dispatchPunch, flushPunches, pendingPunches, queuePunch, deletePunch, type Punch } from '../api/attendance-queue'
 import { getLocations } from '../api/schedule'
 import { getEmployee, getEmployees } from '../api/employees'
@@ -32,11 +33,12 @@ export function Attendance({ employeeView = false }: { employeeView?: boolean })
   const [filterPerson, setFilterPerson] = useState('')
   const [showMap, setShowMap] = useState(false)
   const [distance, setDistance] = useState<number>()
-  const form = useRef<HTMLFormElement>(null)
+  const [selfie, setSelfie] = useState<{ file: File | null; live: boolean }>({ file: null, live: false })
+  const [flagged, setFlagged] = useState(false)
   const employee_id = employeeView ? me.employee_id ?? '' : filterPerson || undefined
-  const [listPage,setListPage]=useScopedPage(employee_id,from,to,status)
-  const query = useQuery({ queryKey: ['attendance', employee_id, from, to, status,listPage],
-    queryFn: () => getAttendance({ from, to, status, employee_id,page:listPage,per_page:50 }), enabled: !employeeView || !!employee_id })
+  const [listPage,setListPage]=useScopedPage(employee_id,from,to,status,flagged)
+  const query = useQuery({ queryKey: ['attendance', employee_id, from, to, status, flagged, listPage],
+    queryFn: () => getAttendance({ from: flagged ? '' : from, to: flagged ? '' : to, status, employee_id, flagged: flagged ? '1' : undefined, page:listPage,per_page:50 }), enabled: !employeeView || !!employee_id })
   const people = useQuery({ queryKey: ['employees'], queryFn: () => getEmployees(), enabled: !employeeView })
   const profile = useQuery({ queryKey: ['employee', employee_id], queryFn: () => getEmployee(employee_id!), enabled: employeeView && !!employee_id })
   const locations = useQuery({ queryKey: ['locations'], queryFn: getLocations, enabled: !!coords })
@@ -72,11 +74,17 @@ export function Attendance({ employeeView = false }: { employeeView?: boolean })
     networkMode: 'always',
     mutationFn: async (action: 'in' | 'out') => {
       if (!employee_id) throw new Error('Profil Anda belum terhubung dengan data karyawan.')
-      let entry: Punch = { action: 'out' }
+      const capturedAt = new Date().toISOString()
+      let entry: Punch
       if (action === 'in') {
-        const selfie = form.current ? new FormData(form.current).get('selfie') : null
-        if (!(selfie instanceof File) || !selfie.size || !coords) throw new Error('Foto wajah dan lokasi diperlukan.')
-        entry = { action, selfie, lat: coords.latitude, lng: coords.longitude }
+        if (!selfie.file?.size || !coords) throw new Error('Foto wajah dan lokasi diperlukan.')
+        entry = { action, selfie: selfie.file, lat: coords.latitude, lng: coords.longitude, extra: { accuracy: coords.accuracy, liveness: selfie.live, capturedAt } }
+      } else {
+        // Lokasi pulang dicatat bila tersedia; tanpa lokasi absen tetap tercatat tetapi ditandai untuk ditinjau.
+        const place = await new Promise<GeolocationCoordinates | undefined>((resolve) => navigator.geolocation
+          ? navigator.geolocation.getCurrentPosition((p) => resolve(p.coords), () => resolve(undefined), { timeout: 8000, enableHighAccuracy: true })
+          : resolve(undefined))
+        entry = { action, extra: { capturedAt, lat: place?.latitude, lng: place?.longitude, accuracy: place?.accuracy } }
       }
       const key = crypto.randomUUID()
       try {
@@ -87,7 +95,7 @@ export function Attendance({ employeeView = false }: { employeeView?: boolean })
       await queuePunch(employee_id, entry, key)
     },
     onSuccess: async () => {
-      setShowCheckIn(false); setCoords(undefined)
+      setShowCheckIn(false); setCoords(undefined); setSelfie({ file: null, live: false })
       await Promise.all([refresh(), client.invalidateQueries({ queryKey: ['pending-punches', employee_id] })])
     },
   })
@@ -99,6 +107,7 @@ export function Attendance({ employeeView = false }: { employeeView?: boolean })
     mutationFn: () => flushPunches(employee_id!),
     onSuccess: () => Promise.all([refresh(), client.invalidateQueries({ queryKey: ['pending-punches', employee_id] })]),
   })
+  const review = useMutation({ mutationFn: reviewAttendance, onSuccess: () => refresh() })
   const edit = useMutation({
     mutationFn: ({ id, action, reason }: { id: string; action?: 'approve' | 'reject'; reason?: string }) =>
       action ? decideCorrection(id, action) : requestCorrection(id, reason ?? ''),
@@ -131,9 +140,10 @@ export function Attendance({ employeeView = false }: { employeeView?: boolean })
         {office && <p>{office.name} {translate("· Radius")} {office.radius_m} m</p>}
         {office && distance !== undefined && <p className={`badge ${distance <= office.radius_m ? 'green' : 'amber'}`}>{distance <= office.radius_m ? 'Perkiraan di dalam radius' : 'Perkiraan di luar radius'}</p>}
       </>}
-      {showCheckIn && coords && <form ref={form} className="stack" onSubmit={(e) => { e.preventDefault(); punch.mutate('in') }}>
-        <Field label={translate("Foto wajah")}><input type="file" name="selfie" accept="image/*" capture="user" required /></Field>
-        <button className="primary" disabled={punch.isPending}><Camera size={18} /> {punch.isPending ? 'Mengirim…' : 'Kirim foto dan lokasi'}</button>
+      {coords && coords.accuracy > 150 && <p className="badge amber" role="status">{translate("Sinyal GPS kurang akurat")} (±{Math.round(coords.accuracy)} m). {translate("Pindah ke tempat terbuka lalu cari lokasi lagi.")}</p>}
+      {showCheckIn && coords && <form className="stack" onSubmit={(e) => { e.preventDefault(); punch.mutate('in') }}>
+        <SelfieCapture liveness={!!me.company.face_liveness} onCapture={(file, live) => setSelfie({ file, live })} />
+        <button className="primary" disabled={punch.isPending || !selfie.file}><Camera size={18} /> {punch.isPending ? 'Mengirim…' : 'Kirim foto dan lokasi'}</button>
       </form>}
       {!pending && current?.check_in_at && !current.check_out_at && <button className="primary full" disabled={punch.isPending} onClick={() => punch.mutate('out')}><LogOut size={18} /> {translate("Catat jam pulang")}</button>}
       {punch.data && <p role="status">{punch.data.in_geofence === false ? 'Lokasi Anda berada di luar radius kerja.' : punch.data.face_match === 'gagal' ? 'Verifikasi wajah gagal.' : 'Kehadiran berhasil dicatat.'}</p>}
@@ -157,7 +167,9 @@ export function Attendance({ employeeView = false }: { employeeView?: boolean })
         {!employeeView && <Field label={translate("Karyawan")}><select value={filterPerson} onChange={(e) => setFilterPerson(e.target.value)}><option value="">{translate("Semua karyawan")}</option>{people.data?.data.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</select></Field>}
         {!employeeView && <Field label={translate("Status")}><select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{translate("Semua status")}</option>{['hadir','terlambat','alpa','cuti','izin','sakit','libur'].map((value) => <option key={value}>{value}</option>)}</select></Field>}
       </div>
-      {!employeeView && <div className="actions"><button onClick={() => setShowMap(!showMap)}>{showMap ? 'Sembunyikan peta' : 'Lihat peta kehadiran'}</button></div>}
+      {!employeeView && <div className="actions"><button onClick={() => setShowMap(!showMap)}>{showMap ? 'Sembunyikan peta' : 'Lihat peta kehadiran'}</button>
+        <label className="check"><input type="checkbox" checked={flagged} onChange={(e) => setFlagged(e.target.checked)} /> {translate("Hanya yang perlu ditinjau")}</label></div>}
+      {review.error && <Failure error={review.error} />}
       <ResultPages meta={query.data?.meta} onPage={setListPage}/>
       {showMap && <Data query={query}>{() => mapPoints.length ? <AttendanceMap points={mapPoints} /> : <p>{translate("Belum ada koordinat pada periode ini.")}</p>}</Data>}
       {edit.error && <Failure error={edit.error} />}
@@ -166,11 +178,14 @@ export function Attendance({ employeeView = false }: { employeeView?: boolean })
         <div className="actions"><button className="primary" disabled={edit.isPending}>{translate("Kirim koreksi")}</button><button type="button" onClick={() => setCorrection('')}>{translate("Batal")}</button></div>
       </form>}
       {(!employeeView || employee_id) ? <Data query={query}>{({ data }) => <Table
-        headings={[employeeView ? 'Tanggal' : 'Karyawan', translate("Masuk"), translate("Pulang"), translate("Status"), translate("Koreksi")]}
+        headings={[employeeView ? 'Tanggal' : 'Karyawan', translate("Masuk"), translate("Pulang"), translate("Status"), translate("Tanda"), translate("Koreksi")]}
         empty={translate("Belum ada riwayat kehadiran")}
         rows={data.map((item) => ({ id: item.id, cells: [
           employeeView ? date(item.date) : people.data?.data.find((person) => person.id === item.employee_id)?.full_name ?? '—',
           time(item.check_in_at), time(item.check_out_at), <Badge value={item.status} />,
+          <div className="actions">{item.flags?.length ? item.flags.map((flag) => <span key={flag} className={`badge ${item.reviewed ? 'blue' : 'amber'}`}>{FLAG_LABELS[flag] ?? flag}</span>) : '—'}
+            {!employeeView && (me.role === 'admin_hr' || me.role === 'owner') && !!item.flags?.length && !item.reviewed &&
+              <button disabled={review.isPending} onClick={() => review.mutate(item.id)}>{translate("Tandai sudah dicek")}</button>}</div>,
           <div className="actions">{!employeeView && <button onClick={() => setDetail(item.id)}>{translate("Detail")}</button>}{item.correction_status && <ApprovalTimeline tasks={[{id:item.id,step_order:1,status:item.correction_status}]}/>}
             {employeeView && item.correction_status !== 'diajukan' && <button onClick={() => setCorrection(item.id)}>{translate("Ajukan koreksi")}</button>}
             {!employeeView && (me.role === 'admin_hr' || me.role === 'manajer') && item.correction_status === 'diajukan' &&
@@ -182,9 +197,26 @@ export function Attendance({ employeeView = false }: { employeeView?: boolean })
     {record && <section className="panel section"><div className="section-head"><h2>{translate("Detail absensi")}</h2><button onClick={() => setDetail('')}>{translate("Tutup")}</button></div>
       <dl className="summary"><div><dt>{translate("Tanggal")}</dt><dd>{date(record.date)}</dd></div>
       <div><dt>{translate("Geofence")}</dt><dd>{record.in_geofence === null ? 'Belum diperiksa' : record.in_geofence ? 'Di dalam radius' : 'Di luar radius'}</dd></div>
-      <div><dt>{translate("Verifikasi wajah")}</dt><dd>{record.face_match ?? 'Belum diperiksa'}</dd></div></dl>
+      <div><dt>{translate("Cek wajah hidup")}</dt><dd>{record.liveness === true ? 'Lulus (di HP)' : record.liveness === false ? 'Tidak lulus' : 'Tidak dicek'}</dd></div>
+      <div><dt>{translate("Akurasi GPS")}</dt><dd>{record.gps_accuracy != null ? `±${Math.round(record.gps_accuracy)} m` : '—'}</dd></div>
+      <div><dt>{translate("Diterima mesin")}</dt><dd>{time(record.received_at ?? null)}</dd></div></dl>
       {recordedPosition && <LocationMap key={record.id} location={recordedPosition} />}
-      <p>{translate("Foto selfie belum tersedia di kontrak API absensi.")}</p>
+      <SelfieCompare attendanceId={record.id} employeeId={record.employee_id} />
     </section>}
   </>
+}
+
+const FLAG_LABELS: Record<string, string> = {
+  offline: 'Offline', tanpa_akurasi: 'Tanpa akurasi GPS', pulang_luar_radius: 'Pulang di luar radius',
+  pulang_tanpa_lokasi: 'Pulang tanpa lokasi', otomatis: 'Alpa otomatis',
+}
+
+/** Selfie absen berdampingan dengan foto profil, untuk pemeriksaan acak oleh admin. */
+function SelfieCompare({ attendanceId, employeeId }: { attendanceId: string; employeeId: string }) {
+  const selfie = useQuery({ queryKey: ['selfie', attendanceId], queryFn: () => getSelfie(attendanceId), retry: false })
+  const person = useQuery({ queryKey: ['employee', employeeId], queryFn: () => getEmployee(employeeId) })
+  return <div className="selfie-compare">
+    <figure><figcaption>{translate("Selfie absen")}</figcaption>{selfie.data?.url ? <img src={selfie.data.url} alt={translate("Selfie absen")} /> : <p>{translate(selfie.isPending ? 'Memuat…' : 'Foto tidak tersedia atau sudah dihapus sesuai masa simpan.')}</p>}</figure>
+    <figure><figcaption>{translate("Foto profil")}</figcaption>{person.data?.photo_url ? <img src={person.data.photo_url} alt={translate("Foto profil")} /> : <p>{translate("Belum ada foto profil.")}</p>}</figure>
+  </div>
 }

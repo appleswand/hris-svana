@@ -2,7 +2,7 @@ import { translate } from '../i18n'
 import {useFeatures} from '../components/FeatureGate'
 import { lazy, Suspense } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowUpRight, CalendarDays, ClipboardCheck, Clock3, FileClock, Users, Wallet, CheckCircle2 } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, ClipboardCheck, Clock3, FileClock, Users, Wallet, CheckCircle2, FileText, Target } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { getDashboard } from '../api/dashboard'
 import { getAttendance } from '../api/attendance'
@@ -75,7 +75,7 @@ export function EmployeeHome() {
       <div className="actions">{[['belajar','Belajar'],['engagement','Ruang bersama'],...(features.data?.wallet_enabled?[['dompet','Dompet Anda']]:[]),['layanan','Ajukan permohonan'],['onboarding','Onboarding'],['offboarding','Offboarding'],['dokumen','Tanda tangan']].map(([path,title]) =>
         <Link key={path} className="button" to={'/app/'+path}>{title}</Link>)}</div></nav>
     <div className="quick-links" aria-label={translate("Akses cepat")}>
-      {[{ label: 'Jadwal', to: 'jadwal', Icon: CalendarDays }, { label: 'Cuti', to: 'cuti', Icon: ClipboardCheck }, { label: 'Slip gaji', to: 'slip-gaji', Icon: Wallet }].map(({ label, to, Icon }) =>
+      {[{ label: 'Jadwal', to: 'jadwal', Icon: CalendarDays }, { label: 'Cuti', to: 'cuti', Icon: ClipboardCheck }, { label: 'Slip gaji', to: 'slip-gaji', Icon: Wallet }, { label: 'Laporan harian', to: 'laporan', Icon: FileText }, { label: 'KPI saya', to: 'kpi', Icon: Target }].map(({ label, to, Icon }) =>
         <Link key={to} className="panel" to={`/app/${to}`}><span className="icon-tile blue"><Icon size={20} /></span>{label}</Link>)}
     </div>
     <section className="panel section"><div className="section-head"><h2>{translate("Saldo cuti")}</h2><ArrowLink to="/app/cuti">{translate("Lihat cuti")}</ArrowLink></div>

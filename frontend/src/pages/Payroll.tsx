@@ -4,7 +4,7 @@ import { translate } from '../i18n'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { createPayroll, getAnomalies, getBankFile, getComponents, getMyPayslips, getPayroll, getPayslip, getReport, getRunPayslips, processPayroll, resolveAnomaly, updatePayComponent } from '../api/payroll'
+import { createPayroll, getAnomalies, getBankFile, getComponents, getJournal, getMyPayslips, getPayroll, getPayslip, getReport, getRunPayslips, processPayroll, resolveAnomaly, updatePayComponent } from '../api/payroll'
 import { getEmployees } from '../api/employees'
 import { useSession } from '../components/session'
 import { Badge, ConfirmDialog, Data, Empty, Failure, Field, Heading, Table, exportCsv } from '../components/ui'
@@ -16,16 +16,20 @@ export function Payroll() {
   const client = useQueryClient()
   const [id, setId] = useState('')
   const [period, setPeriod] = useState(localToday().slice(0, 7))
+  const [thr, setThr] = useState(false)
   const query = useQuery({ queryKey: ['payroll'], queryFn: getPayroll })
   const create = useMutation({ mutationFn: createPayroll, onSuccess: async (run) => {
     setId(run.id); await client.invalidateQueries({ queryKey: ['payroll'] })
   } })
   const edit = me.role === 'admin_hr'
+  // Pemilik bisa menyetujui (mengunci) payroll yang dihitung Admin HR: pemisahan tugas.
+  const approver = me.role === 'admin_hr' || me.role === 'owner'
   return <>
     <Heading title={translate("Penggajian")} description={translate("Kelola dan tinjau penggajian per periode.")} />
     <section className="panel section"><h2>{edit ? '1. Pilih periode' : 'Periode penggajian'}</h2>
-      {edit && <form className="filters" onSubmit={(e) => { e.preventDefault(); create.mutate(period) }}>
+      {edit && <form className="filters" onSubmit={(e) => { e.preventDefault(); create.mutate({ period, include_thr: thr }) }}>
         <Field label={translate("Periode baru")} field="period" error={create.error}><input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} required /></Field>
+        <label className="check"><input type="checkbox" checked={thr} onChange={(e) => setThr(e.target.checked)} /> {translate("Bayarkan THR di periode ini")}</label>
         <button className="primary" disabled={create.isPending}>{translate("Buat periode")}</button>
       </form>}
       {create.error && <Failure error={create.error} />}
@@ -33,13 +37,13 @@ export function Payroll() {
         <Table headings={[translate("Periode"),translate("Status"),translate("Karyawan"),translate("Gaji bersih"),translate("Tindakan")]} numeric={[2,3]} rows={data.map((run) => ({
           id: run.id, cells: [periodLabel(run.period), <Badge value={run.status} />, run.employee_count, rupiah(run.total_net), <button onClick={() => setId(run.id)}>{translate("Lihat periode")}</button>],
         }))} />
-        {data.find((item) => item.id === id) && <PayrollRunPanel key={id} run={data.find((item) => item.id === id)!} edit={edit} />}
+        {data.find((item) => item.id === id) && <PayrollRunPanel key={id} run={data.find((item) => item.id === id)!} edit={edit} approver={approver} userId={me.user_id} />}
       </>}</Data>
     </section>
   </>
 }
 
-function PayrollRunPanel({ run, edit }: { run: PayrollRun; edit: boolean }) {
+function PayrollRunPanel({ run, edit, approver, userId }: { run: PayrollRun; edit: boolean; approver: boolean; userId: string }) {
   const client = useQueryClient()
   const [step, setStep] = useState(edit && run.status === 'draf' ? 2 : 3)
   const [confirm, setConfirm] = useState(false)
@@ -48,8 +52,9 @@ function PayrollRunPanel({ run, edit }: { run: PayrollRun; edit: boolean }) {
   const slips = useQuery({ queryKey: ['run-slips', run.id,listPage], queryFn: () => getRunPayslips(run.id,listPage), enabled: step === 3 })
   const people = useQuery({ queryKey: ['employees'], queryFn: () => getEmployees(), enabled: step === 3 })
   const refresh = () => Promise.all([client.invalidateQueries({ queryKey: ['payroll'] }), client.invalidateQueries({ queryKey: ['anomalies', run.id] }), client.invalidateQueries({ queryKey: ['run-slips', run.id] })])
-  const mutation = useMutation({ mutationFn: async (action: 'calculate' | 'lock' | 'send-payslips' | 'bank') => {
+  const mutation = useMutation({ mutationFn: async (action: 'calculate' | 'lock' | 'send-payslips' | 'bank' | 'journal') => {
     if (action === 'bank') return getBankFile(run.id)
+    if (action === 'journal') return getJournal(run.id)
     await processPayroll(run.id, action)
   }, onSuccess: async (_, action) => {
     await refresh()
@@ -59,6 +64,7 @@ function PayrollRunPanel({ run, edit }: { run: PayrollRun; edit: boolean }) {
   const resolve = useMutation({ mutationFn: resolveAnomaly, onSuccess: refresh })
   const blocked = !anomalies.data || anomalies.data.data.some((item) => item.severity === 'kritis' && !item.resolved)
   const locked = run.status === 'dikunci' || run.status === 'dibayar'
+  const selfCalculated = !!run.calculated_by && run.calculated_by === userId
   return <section className="section run"><div className="section-head"><h2>{periodLabel(run.period)}</h2><Badge value={run.status} /></div>
     <nav className="actions" aria-label={translate("Langkah penggajian")}>{['Hitung','Tinjau','Anomali','Selesaikan'].map((label, i) => <button key={label} aria-current={step === i + 2 ? 'step' : undefined} onClick={() => { mutation.reset(); setStep(i + 2) }}>{i + 2}. {label}</button>)}</nav>
     {mutation.error && <Failure error={mutation.error} />}
@@ -75,10 +81,13 @@ function PayrollRunPanel({ run, edit }: { run: PayrollRun; edit: boolean }) {
       id: item.id, cells: [<Badge value={item.severity} />, item.message, item.resolved ? 'Selesai' : edit && <button disabled={locked || resolve.isPending} onClick={() => resolve.mutate(item.id)}>{translate("Tandai selesai")}</button>],
     }))} empty={translate("Tidak ada anomali")} />}</Data>}
     {step === 5 && <><div className="actions">
-      {edit && <button className="primary" disabled={blocked || mutation.isPending || !['dihitung','ditinjau'].includes(run.status)} onClick={() => setConfirm(true)}>{translate("Kunci")}</button>}
+      {approver && <button className="primary" disabled={blocked || selfCalculated || mutation.isPending || !['dihitung','ditinjau'].includes(run.status)} onClick={() => setConfirm(true)}>{translate("Setujui dan kunci")}</button>}
       <button disabled={!locked || mutation.isPending} onClick={() => mutation.mutate('bank')}>{translate("Unduh file transfer bank")}</button>
+      <button disabled={!locked || mutation.isPending} onClick={() => mutation.mutate('journal')}>{translate("Unduh jurnal akuntansi")}</button>
       {edit && <button disabled={!locked || mutation.isPending} onClick={() => mutation.mutate('send-payslips')}>{translate("Kirim slip")}</button>}
     </div>{blocked && <p>{translate("Selesaikan peninjauan anomali kritis sebelum mengunci periode.")}</p>}
+      {run.calculated_by_name && <p>{translate("Dihitung oleh")} {run.calculated_by_name}{run.include_thr ? ' · termasuk THR' : ''}.</p>}
+      {selfCalculated && !locked && <p className="badge amber">{translate("Anda yang menghitung periode ini. Minta Pemilik atau Admin HR lain memeriksa dan mengunci.")}</p>}
       <ConfirmDialog open={confirm} title={translate("Kunci periode penggajian?")} description={periodLabel(run.period)} onCancel={() => setConfirm(false)} onConfirm={() => mutation.mutate('lock')} busy={mutation.isPending} />
     </>}
   </section>

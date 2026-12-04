@@ -37,7 +37,8 @@ export interface Objective {
   title: string
   parent_id: ID | null
   progress: number
-  key_results: { id: ID; title: string; target: number; current: number; unit: string }[]
+  // source & weight: KONTRAK P1 (KPI otomatis dari laporan harian/absensi, progres berbobot)
+  key_results: { id: ID; title: string; target: number; current: number; unit: string; source?: KrSource; weight?: number }[]
 }
 export interface Review {
   id: ID
@@ -182,3 +183,14 @@ export interface DonorReport {
   activities: number
   honor_total: Money
 }
+
+export type KrSource = 'manual' | 'laporan' | 'kehadiran' | 'tepat_waktu'
+export const krSources: Record<KrSource, string> = {
+  manual: 'Diisi manual', laporan: 'Dari laporan harian (divalidasi atasan)', kehadiran: 'Otomatis: % kehadiran', tepat_waktu: 'Otomatis: % tepat waktu',
+}
+export interface DailyReport {
+  id: ID; employee_id: ID; employee_name: string | null; date: string; activities: string; obstacles: string | null
+  metrics: Record<ID, number>; approved: Record<ID, number> | null; attachment_url: string | null
+  status: 'diajukan' | 'disetujui' | 'dikoreksi' | 'ditolak'; review_note: string | null; reviewed_at: string | null
+}
+export interface ReportableKr { key_result_id: ID; title: string; unit: string; target: number; objective_title: string }

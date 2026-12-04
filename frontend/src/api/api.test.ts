@@ -129,7 +129,7 @@ describe('API demo', () => {
 
   it('menjalankan alur penggajian dengan hasil yang sudah menjadi fixture', async () => {
     expect((await getComponents()).data[0].name).toBe('Gaji pokok')
-    const run = await createPayroll('2026-10')
+    const run = await createPayroll({ period: '2026-10' })
     expect((await getPayroll()).data[0].id).toBe(run.id)
     await expect(getBankFile(run.id)).rejects.toThrow('Kunci')
     expect((await processPayroll(run.id, 'calculate')).total_net).toBe(133750000)

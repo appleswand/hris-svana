@@ -2,17 +2,24 @@ import { attendance, stamp, today } from '../mocks/data'
 import type { AttendanceRecord } from '../types'
 import { endpoint, list, params } from './client'
 
-export const getAttendance = (filters: { from?: string; to?: string; employee_id?: string; status?: string; page?:number; per_page?:number } = {}) =>
+export const getAttendance = (filters: { from?: string; to?: string; employee_id?: string; status?: string; flagged?: '1'; page?:number; per_page?:number } = {}) =>
   endpoint(`/attendance${params(filters)}`, () => list(attendance.filter((item) =>
     (!filters.from || item.date >= filters.from) && (!filters.to || item.date <= filters.to) &&
-    (!filters.employee_id || item.employee_id === filters.employee_id) && (!filters.status || item.status === filters.status),
+    (!filters.employee_id || item.employee_id === filters.employee_id) && (!filters.status || item.status === filters.status) &&
+    (!filters.flagged || (!!item.flags?.length && !item.reviewed)),
   ),filters.page,filters.per_page))
 
-export function checkIn(employeeId: string, selfie: File, lat: number, lng: number, idempotencyKey?: string) {
+/** Data tambahan absen: akurasi GPS (meter), lulus cek wajah hidup, dan jam pengambilan (untuk antrean offline). */
+export interface PunchExtra { accuracy?: number; liveness?: boolean; capturedAt?: string; lat?: number; lng?: number }
+
+export function checkIn(employeeId: string, selfie: File, lat: number, lng: number, idempotencyKey?: string, extra: PunchExtra = {}) {
   const body = new FormData()
   body.append('selfie', selfie)
   body.append('lat', String(lat))
   body.append('lng', String(lng))
+  if (extra.accuracy !== undefined) body.append('accuracy', String(Math.round(extra.accuracy)))
+  if (extra.liveness) body.append('liveness', '1')
+  if (extra.capturedAt) body.append('captured_at', extra.capturedAt)
   return endpoint('/attendance/check-in', () => {
     const existing = attendance.find((item) => item.employee_id === employeeId && item.date === today)
     if (existing?.check_in_at) throw new Error('Anda sudah mencatat jam masuk.')
@@ -27,12 +34,21 @@ export function checkIn(employeeId: string, selfie: File, lat: number, lng: numb
   }, 'POST', body, idempotencyKey)
 }
 
-export const checkOut = (employeeId: string, idempotencyKey?: string) => endpoint('/attendance/check-out', () => {
+export const checkOut = (employeeId: string, idempotencyKey?: string, extra: PunchExtra = {}) => endpoint('/attendance/check-out', () => {
   const record = attendance.find((item) => item.employee_id === employeeId && item.date === today)
   if (!record?.check_in_at || record.check_out_at) throw new Error('Jam pulang belum dapat dicatat.')
   record.check_out_at = '2026-12-04T17:05:00+07:00'
   return record
-}, 'POST', undefined, idempotencyKey)
+}, 'POST', { lat: extra.lat, lng: extra.lng, accuracy: extra.accuracy, captured_at: extra.capturedAt }, idempotencyKey)
+
+export const getSelfie = (id: string) => endpoint<{ url: string }>(`/attendance/${id}/selfie`, () => ({ url: '/vana.png' }))
+
+export const reviewAttendance = (id: string) => endpoint<AttendanceRecord>(`/attendance/${id}/review`, () => {
+  const record = attendance.find((item) => item.id === id)
+  if (!record) throw new Error('Catatan kehadiran tidak ditemukan.')
+  record.reviewed = true
+  return record
+}, 'POST')
 
 export const requestCorrection = (id: string, reason: string) => endpoint(`/attendance/${id}/corrections`, () => {
   const record = attendance.find((item) => item.id === id)
