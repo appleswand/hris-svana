@@ -2,20 +2,20 @@ import type { DraftCollections, RequestType, Status } from '../types/draft'
 import type { List } from '../types'
 import { fixtures, nextSteps, openDemoApproval, severance } from '../mocks/phase2'
 import { employees, leaves } from '../mocks/data'
-import { endpoint, list, params, request } from './client'
+import { endpoint, list, params } from './client'
 
 type Key = keyof DraftCollections
 export type Scope = 'admin' | 'me' | 'team' | 'public'
 export type Collection<K extends Key> = DraftCollections[K]
 const path = (key: Key) => '/draft/' + key
 
-export async function readRows<K extends Key>(
+export async function readPage<K extends Key>(
   key: K,
   scope: Scope,
-  employeeId?: string,
-): Promise<Collection<K>[]> {
+  employeeId?: string, page=1,per_page=50,
+): Promise<List<Collection<K>>> {
   const rows: Collection<K>[] = fixtures[key]
-  const result = await endpoint<List<Collection<K>>>(path(key) + params({ scope }), () => {
+  return endpoint<List<Collection<K>>>(path(key) + params({ scope,page,per_page }), () => {
     if (key === 'tasks') syncDemoLeaveTasks()
     const team = employees
       .filter((person) => person.manager_id === employeeId)
@@ -27,12 +27,14 @@ export async function readRows<K extends Key>(
       const owner = 'employee_id' in row ? row.employee_id : 'requester_id' in row ? row.requester_id : ''
       return scope === 'team' ? team.includes(owner) : !!employeeId && owner === employeeId
     })
-    const data = structuredClone(filtered)
-    return list(data, 1, Math.max(25, data.length))
+    return structuredClone(list(filtered,page,per_page))
   })
+}
+export async function readRows<K extends Key>(key:K,scope:Scope,employeeId?:string):Promise<Collection<K>[]>{
+  const result=await readPage(key,scope,employeeId)
   const all = [...result.data]
   for (let page = result.meta.page + 1; all.length < result.meta.total; page++) {
-    const next = await request<List<Collection<K>>>(path(key) + params({ scope, page }))
+    const next = await readPage(key,scope,employeeId,page)
     if (!next.data.length) break
     all.push(...next.data)
   }

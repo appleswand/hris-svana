@@ -2,11 +2,11 @@ import { attendance, stamp, today } from '../mocks/data'
 import type { AttendanceRecord } from '../types'
 import { endpoint, list, params } from './client'
 
-export const getAttendance = (filters: { from?: string; to?: string; employee_id?: string; status?: string } = {}) =>
+export const getAttendance = (filters: { from?: string; to?: string; employee_id?: string; status?: string; page?:number; per_page?:number } = {}) =>
   endpoint(`/attendance${params(filters)}`, () => list(attendance.filter((item) =>
     (!filters.from || item.date >= filters.from) && (!filters.to || item.date <= filters.to) &&
     (!filters.employee_id || item.employee_id === filters.employee_id) && (!filters.status || item.status === filters.status),
-  )))
+  ),filters.page,filters.per_page))
 
 export function checkIn(employeeId: string, selfie: File, lat: number, lng: number, idempotencyKey?: string) {
   const body = new FormData()

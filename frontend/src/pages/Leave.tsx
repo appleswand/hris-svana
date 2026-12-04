@@ -1,3 +1,6 @@
+import {ResultPages} from '../components/Pagination'
+import {useScopedPage} from '../components/use-scoped-page'
+import { translate } from '../i18n'
 import { ApprovalTimeline } from '../components/ApprovalTimeline'
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -27,7 +30,8 @@ export function Leave({ employeeView = false }: { employeeView?: boolean }) {
   const balances = useQuery({ queryKey: ['balances', employee_id], queryFn: () => getBalances(employee_id ?? ''), enabled: !!employee_id })
   const teamBalances = useQuery({ queryKey: ['balances', person], queryFn: () => getBalances(person), enabled: view === 'balances' && !!person })
   const teamCalendar = useQuery({ queryKey: ['leaves', 'calendar'], queryFn: () => getLeaves({ status: 'disetujui' }), enabled: view === 'calendar' })
-  const requests = useQuery({ queryKey: ['leaves', employee_id, status], queryFn: () => getLeaves({ employee_id, status }), enabled: !employeeView || !!employee_id })
+  const [listPage,setListPage]=useScopedPage(employee_id,status)
+  const requests = useQuery({ queryKey: ['leaves', employee_id, status,listPage], queryFn: () => getLeaves({ employee_id, status,page:listPage,per_page:50 }), enabled: !employeeView || !!employee_id })
   const people = useQuery({ queryKey: ['employees'], queryFn: () => getEmployees(), enabled: !employeeView })
   const refresh = () => Promise.all([
     client.invalidateQueries({ queryKey: ['leaves'] }), client.invalidateQueries({ queryKey: ['balances'] }),
@@ -61,74 +65,75 @@ export function Leave({ employeeView = false }: { employeeView?: boolean }) {
     const attachment = form.get('attachment')
     create.mutate({ input, file: attachment instanceof File && attachment.size > 0 ? attachment : undefined })
   }
-  const add = employee_id && <button className="primary" onClick={() => setEditing(!editing)}><Plus size={17} /> Ajukan cuti</button>
+  const add = employee_id && <button className="primary" onClick={() => setEditing(!editing)}><Plus size={17} /> {translate("Ajukan cuti")}</button>
   return <>
     <Heading title={employeeView ? 'Cuti Anda' : 'Pengajuan cuti'} description={employeeView ? 'Lihat saldo dan kelola pengajuan Anda.' : 'Tinjau permohonan cuti karyawan.'} action={add} />
-    {employee_id && <section className="panel section"><h2>Saldo cuti</h2><Data query={balances}>{({ data }) => data.length
-      ? <dl className="summary">{data.map((item) => <div key={item.leave_type_id}><dt>{types.data?.data.find((entry) => entry.id === item.leave_type_id)?.name ?? 'Cuti'} · {item.year}</dt><dd>{item.remaining} hari</dd></div>)}</dl>
-      : <Empty title="Belum ada saldo cuti" />}</Data></section>}
-    {editing && employee_id && <section className="panel section"><h2>Pengajuan baru</h2><Data query={types}>{({ data }) => <form className="form-grid" onSubmit={submit}>
-      <Field label="Jenis cuti" field="leave_type_id" error={create.error}><select name="leave_type_id" value={type} onChange={(e) => setType(e.target.value)} required><option value="">Pilih jenis cuti</option>{data.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
-      <Field label="Tanggal mulai" field="start_date" error={create.error}><input name="start_date" type="date" value={start} onChange={(e) => setStart(e.target.value)} required /></Field>
-      <Field label="Tanggal selesai" field="end_date" error={create.error}><input name="end_date" type="date" min={start || undefined} required /></Field>
-      <Field label="Lampiran" field="attachment" error={create.error}><input name="attachment" type="file" accept="image/*,application/pdf" required={data.find((item) => item.id === type)?.requires_attachment} /></Field>
-      <Field label="Alasan" field="reason" error={create.error}><textarea name="reason" required /></Field>
+    {employee_id && <section className="panel section"><h2>{translate("Saldo cuti")}</h2><Data query={balances}>{({ data }) => data.length
+      ? <dl className="summary">{data.map((item) => <div key={item.leave_type_id}><dt>{types.data?.data.find((entry) => entry.id === item.leave_type_id)?.name ?? 'Cuti'} · {item.year}</dt><dd>{item.remaining} {translate("hari")}</dd></div>)}</dl>
+      : <Empty title={translate("Belum ada saldo cuti")} />}</Data></section>}
+    {editing && employee_id && <section className="panel section"><h2>{translate("Pengajuan baru")}</h2><Data query={types}>{({ data }) => <form className="form-grid" onSubmit={submit}>
+      <Field label={translate("Jenis cuti")} field="leave_type_id" error={create.error}><select name="leave_type_id" value={type} onChange={(e) => setType(e.target.value)} required><option value="">{translate("Pilih jenis cuti")}</option>{data.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
+      <Field label={translate("Tanggal mulai")} field="start_date" error={create.error}><input name="start_date" type="date" value={start} onChange={(e) => setStart(e.target.value)} required /></Field>
+      <Field label={translate("Tanggal selesai")} field="end_date" error={create.error}><input name="end_date" type="date" min={start || undefined} required /></Field>
+      <Field label={translate("Lampiran")} field="attachment" error={create.error}><input name="attachment" type="file" accept="image/*,application/pdf" required={data.find((item) => item.id === type)?.requires_attachment} /></Field>
+      <Field label={translate("Alasan")} field="reason" error={create.error}><textarea name="reason" required /></Field>
       {create.error && <Failure error={create.error} />}
-      <div className="actions"><button className="primary" disabled={create.isPending}>Kirim pengajuan</button><button type="button" onClick={() => setEditing(false)}>Batal</button></div>
+      <div className="actions"><button className="primary" disabled={create.isPending}>{translate("Kirim pengajuan")}</button><button type="button" onClick={() => setEditing(false)}>{translate("Batal")}</button></div>
     </form>}</Data></section>}
-    {!employeeView && <nav className="actions" aria-label="Bagian cuti">
-      <button aria-pressed={view === 'inbox'} onClick={() => setView('inbox')}>Kotak masuk</button>
-      <button aria-pressed={view === 'calendar'} onClick={() => setView('calendar')}>Kalender tim</button>
-      <button aria-pressed={view === 'balances'} onClick={() => setView('balances')}>Saldo karyawan</button>
+    {!employeeView && <nav className="actions" aria-label={translate("Bagian cuti")}>
+      <button aria-pressed={view === 'inbox'} onClick={() => setView('inbox')}>{translate("Kotak masuk")}</button>
+      <button aria-pressed={view === 'calendar'} onClick={() => setView('calendar')}>{translate("Kalender tim")}</button>
+      <button aria-pressed={view === 'balances'} onClick={() => setView('balances')}>{translate("Saldo karyawan")}</button>
     </nav>}
-    {view === 'calendar' && <section className="panel section"><h2>Kalender tim</h2>
-      <Field label="Tanggal awal"><input type="date" value={weekStart} onChange={(e) => setWeekStart(e.target.value)} required /></Field>
+    {view === 'calendar' && <section className="panel section"><h2>{translate("Kalender tim")}</h2>
+      <Field label={translate("Tanggal awal")}><input type="date" value={weekStart} onChange={(e) => setWeekStart(e.target.value)} required /></Field>
       {weekStart ? <Data query={teamCalendar}>{({ data }) => <div className="calendar">{Array.from({ length: 7 }, (_, offset) => addDays(parseISO(weekStart), offset)).map((day) => {
         const key = format(day, 'yyyy-MM-dd')
         const items = data.filter((item) => item.start_date <= key && item.end_date >= key)
         return <div className="stack" key={key}><strong>{format(day, 'EEE, d MMM', { locale: indonesian })}</strong>{items.length ? items.map((item) =>
-          <p key={item.id}>{people.data?.data.find((entry) => entry.id === item.employee_id)?.full_name ?? 'Karyawan'}</p>) : <small>Tidak ada cuti</small>}</div>
-      })}</div>}</Data> : <Empty title="Pilih tanggal awal" />}
+          <p key={item.id}>{people.data?.data.find((entry) => entry.id === item.employee_id)?.full_name ?? 'Karyawan'}</p>) : <small>{translate("Tidak ada cuti")}</small>}</div>
+      })}</div>}</Data> : <Empty title={translate("Pilih tanggal awal")} />}
     </section>}
-    {view === 'balances' && <section className="panel section"><h2>Saldo karyawan</h2>
-      <Data query={people}>{({ data }) => <Field label="Karyawan"><select value={person} onChange={(e) => setPerson(e.target.value)}><option value="">Pilih karyawan</option>{data.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></Field>}</Data>
-      {person && <Data query={teamBalances}>{({ data }) => <Table headings={['Jenis','Tahun','Hak','Digunakan','Sisa']} numeric={[1,2,3,4]} rows={data.map((item) => ({ id: item.leave_type_id, cells: [
+    {view === 'balances' && <section className="panel section"><h2>{translate("Saldo karyawan")}</h2>
+      <Data query={people}>{({ data }) => <Field label={translate("Karyawan")}><select value={person} onChange={(e) => setPerson(e.target.value)}><option value="">{translate("Pilih karyawan")}</option>{data.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></Field>}</Data>
+      {person && <Data query={teamBalances}>{({ data }) => <Table headings={[translate("Jenis"),translate("Tahun"),translate("Hak"),translate("Digunakan"),translate("Sisa")]} numeric={[1,2,3,4]} rows={data.map((item) => ({ id: item.leave_type_id, cells: [
         types.data?.data.find((entry) => entry.id === item.leave_type_id)?.name ?? 'Cuti', item.year, item.entitled, item.used, item.remaining,
       ] }))} />}</Data>}
     </section>}
     {view === 'inbox' && <section className="panel section"><div className="section-head"><h2>{employeeView ? 'Riwayat pengajuan' : 'Kotak masuk persetujuan'}</h2></div>
-      <div className="filters"><Field label="Status"><select value={status} onChange={(e) => { setStatus(e.target.value); setSelected([]) }}><option value="">Semua status</option>{['menunggu','disetujui','ditolak','dibatalkan'].map((value) => <option key={value}>{value}</option>)}</select></Field></div>
+      <div className="filters"><Field label={translate("Status")}><select value={status} onChange={(e) => { setStatus(e.target.value); setSelected([]) }}><option value="">{translate("Semua status")}</option>{['menunggu','disetujui','ditolak','dibatalkan'].map((value) => <option key={value}>{value}</option>)}</select></Field></div>
       {decide.error && <Failure error={decide.error} />}
       {canDecide && selected.length > 0 && <div className="actions">
-        <button disabled={decide.isPending} onClick={() => { decide.reset(); setDecision({ ids: selected, action: 'approve' }) }}>Setujui {selected.length} pengajuan</button>
-        <button disabled={decide.isPending} onClick={() => { decide.reset(); setDecision({ ids: selected, action: 'reject' }) }}>Tolak {selected.length} pengajuan</button>
+        <button disabled={decide.isPending} onClick={() => { decide.reset(); setDecision({ ids: selected, action: 'approve' }) }}>{translate("Setujui")} {selected.length} {translate("pengajuan")}</button>
+        <button disabled={decide.isPending} onClick={() => { decide.reset(); setDecision({ ids: selected, action: 'reject' }) }}>{translate("Tolak")} {selected.length} {translate("pengajuan")}</button>
       </div>}
       {decision && <form className="stack" onSubmit={(e) => {
         e.preventDefault()
         const note = String(new FormData(e.currentTarget).get('note') ?? '').trim()
         decide.mutate({ ...decision, note })
       }}>
-        <h3>{decision.action === 'approve' ? 'Setujui' : decision.action === 'reject' ? 'Tolak' : 'Batalkan'} {decision.ids.length} pengajuan</h3>
-        {decision.action !== 'cancel' && <Field label="Catatan untuk karyawan" field="note" error={decide.error}><textarea name="note" required={decision.action === 'reject'} /></Field>}
-        <div className="actions"><button className="primary" disabled={decide.isPending}>Konfirmasi</button><button type="button" onClick={() => setDecision(undefined)}>Batal</button></div>
+        <h3>{decision.action === 'approve' ? 'Setujui' : decision.action === 'reject' ? 'Tolak' : 'Batalkan'} {decision.ids.length} {translate("pengajuan")}</h3>
+        {decision.action !== 'cancel' && <Field label={translate("Catatan untuk karyawan")} field="note" error={decide.error}><textarea name="note" required={decision.action === 'reject'} /></Field>}
+        <div className="actions"><button className="primary" disabled={decide.isPending}>{translate("Konfirmasi")}</button><button type="button" onClick={() => setDecision(undefined)}>{translate("Batal")}</button></div>
       </form>}
+      <ResultPages meta={requests.data?.meta} onPage={setListPage}/>
       {(!employeeView || employee_id) ? <Data query={requests}>{({ data }) => <Table
-        headings={[...canDecide ? ['Pilih'] : [], employeeView ? 'Jenis cuti' : 'Karyawan', 'Mulai', 'Selesai', 'Hari', 'Status', 'Tindakan']}
-        numeric={[canDecide ? 4 : 3]} empty="Belum ada pengajuan cuti" action={add}
+        headings={[...canDecide ? ['Pilih'] : [], employeeView ? 'Jenis cuti' : 'Karyawan', translate("Mulai"), translate("Selesai"), translate("Hari"), translate("Status"), translate("Tindakan")]}
+        numeric={[canDecide ? 4 : 3]} empty={translate("Belum ada pengajuan cuti")} action={add}
         rows={data.map((item) => ({ id: item.id, cells: [
           ...canDecide ? [item.status === 'menunggu' && <label className="check"><input aria-label={`Pilih pengajuan ${item.reason}`} type="checkbox" checked={selected.includes(item.id)} onChange={() => select(item.id)} /></label>] : [],
           employeeView ? types.data?.data.find((entry) => entry.id === item.leave_type_id)?.name ?? '—'
-            : <div className="stack"><strong>{people.data?.data.find((entry) => entry.id === item.employee_id)?.full_name ?? '—'}</strong><small>{item.reason}</small>{item.attachment_url && <a href={item.attachment_url} target="_blank" rel="noreferrer">Lihat lampiran</a>}</div>,
+            : <div className="stack"><strong>{people.data?.data.find((entry) => entry.id === item.employee_id)?.full_name ?? '—'}</strong><small>{item.reason}</small>{item.attachment_url && <a href={item.attachment_url} target="_blank" rel="noreferrer">{translate("Lihat lampiran")}</a>}</div>,
           date(item.start_date), date(item.end_date), item.days, <ApprovalTimeline tasks={[{id:item.id,step_order:1,status:item.status}]}/>,
           item.status === 'menunggu' && <div className="actions">
-            {employeeView ? <button disabled={decide.isPending} onClick={() => setDecision({ ids: [item.id], action: 'cancel' })}>Batalkan</button>
+            {employeeView ? <button disabled={decide.isPending} onClick={() => setDecision({ ids: [item.id], action: 'cancel' })}>{translate("Batalkan")}</button>
               : (me.role === 'admin_hr' || me.role === 'manajer') && <>
-                <button disabled={decide.isPending} onClick={() => setDecision({ ids: [item.id], action: 'approve' })}>Setujui</button>
-                <button disabled={decide.isPending} onClick={() => setDecision({ ids: [item.id], action: 'reject' })}>Tolak</button>
+                <button disabled={decide.isPending} onClick={() => setDecision({ ids: [item.id], action: 'approve' })}>{translate("Setujui")}</button>
+                <button disabled={decide.isPending} onClick={() => setDecision({ ids: [item.id], action: 'reject' })}>{translate("Tolak")}</button>
               </>}
           </div>,
         ] }))}
-      />}</Data> : <Empty title="Profil belum terhubung dengan data karyawan" />}
+      />}</Data> : <Empty title={translate("Profil belum terhubung dengan data karyawan")} />}
     </section>}
   </>
 }

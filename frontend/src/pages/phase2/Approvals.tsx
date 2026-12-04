@@ -1,3 +1,4 @@
+import { translate } from '../../i18n'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { decideTasks, saveRow } from '../../api/phase2'
@@ -28,7 +29,7 @@ function FlowEditor({ current, close }: { current?: ApprovalFlow; close: () => v
         <Data query={positions}>
           {({ data: jobs }) => (
             <Form
-              title="Editor alur"
+              title={translate("Editor alur")}
               inputs={[
                 { key: 'name', label: 'Nama alur', value: current?.name },
                 {
@@ -61,8 +62,8 @@ function FlowEditor({ current, close }: { current?: ApprovalFlow; close: () => v
               <div className="stack wide">
                 {steps.map((item, i) => (
                   <fieldset className="panel section" key={i}>
-                    <legend>Langkah {i + 1}</legend>
-                    <Field label="Penyetuju">
+                    <legend>{translate("Langkah")} {i + 1}</legend>
+                    <Field label={translate("Penyetuju")}>
                       <select
                         value={item.approver_kind}
                         onChange={(e) =>
@@ -80,13 +81,13 @@ function FlowEditor({ current, close }: { current?: ApprovalFlow; close: () => v
                       </select>
                     </Field>
                     {['orang', 'jabatan'].includes(item.approver_kind) && (
-                      <Field label="Tujuan persetujuan">
+                      <Field label={translate("Tujuan persetujuan")}>
                         <select
                           required
                           value={item.approver_ref ?? ''}
                           onChange={(e) => change(i, { approver_ref: e.target.value })}
                         >
-                          <option value="">Pilih tujuan</option>
+                          <option value="">{translate("Pilih tujuan")}</option>
                           {(item.approver_kind === 'orang'
                             ? people.map((p) => ({ id: p.id, name: p.full_name }))
                             : jobs
@@ -98,7 +99,7 @@ function FlowEditor({ current, close }: { current?: ApprovalFlow; close: () => v
                         </select>
                       </Field>
                     )}
-                    <Field label="Jika nominal lebih dari (opsional)">
+                    <Field label={translate("Jika nominal lebih dari (opsional)")}>
                       <input
                         type="number"
                         min="0"
@@ -116,18 +117,14 @@ function FlowEditor({ current, close }: { current?: ApprovalFlow; close: () => v
                       type="button"
                       disabled={steps.length === 1}
                       onClick={() => setSteps(steps.filter((_, n) => n !== i))}
-                    >
-                      Hapus langkah
-                    </button>
+                    > {translate("Hapus langkah")} </button>
                   </fieldset>
                 ))}
-                <button type="button" onClick={() => setSteps([...steps, step()])}>
-                  Tambah langkah
-                </button>
-                <h3>Pratinjau alur</h3>
-                <Field label="Contoh karyawan">
+                <button type="button" onClick={() => setSteps([...steps, step()])}> {translate("Tambah langkah")} </button>
+                <h3>{translate("Pratinjau alur")}</h3>
+                <Field label={translate("Contoh karyawan")}>
                   <select value={sample} onChange={(e) => setSample(e.target.value)}>
-                    <option value="">Pilih karyawan</option>
+                    <option value="">{translate("Pilih karyawan")}</option>
                     {people.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.full_name}
@@ -135,7 +132,7 @@ function FlowEditor({ current, close }: { current?: ApprovalFlow; close: () => v
                     ))}
                   </select>
                 </Field>
-                <Field label="Nominal contoh">
+                <Field label={translate("Nominal contoh")}>
                   <input
                     type="number"
                     min="0"
@@ -160,9 +157,7 @@ function FlowEditor({ current, close }: { current?: ApprovalFlow; close: () => v
                       .filter((item) => !item.condition || amount > item.condition.value)}
                   />
                 )}
-                <button type="button" onClick={close}>
-                  Tutup editor
-                </button>
+                <button type="button" onClick={close}> {translate("Tutup editor")} </button>
               </div>
             </Form>
           )}
@@ -178,11 +173,9 @@ export function Flows() {
   return (
     <>
       <Heading
-        title="Alur persetujuan"
+        title={translate("Alur persetujuan")}
         action={
-          <button className="primary" onClick={() => setEdit('new')}>
-            Buat alur
-          </button>
+          <button className="primary" onClick={() => setEdit('new')}> {translate("Buat alur")} </button>
         }
       />
       {edit && (
@@ -193,9 +186,9 @@ export function Flows() {
         />
       )}
       <section className="panel section">
-        <Field label="Jenis pengajuan">
+        <Field label={translate("Jenis pengajuan")}>
           <select value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="">Semua jenis</option>
+            <option value="">{translate("Semua jenis")}</option>
             {Object.entries(labels).map(([key, label]) => (
               <option key={key} value={key}>
                 {label}
@@ -206,7 +199,7 @@ export function Flows() {
         <Rows kind="flows">
           {(rows) => (
             <Table
-              headings={['Alur', 'Jenis', 'Langkah', 'Status', 'Tindakan']}
+              headings={[translate("Alur"), translate("Jenis"), translate("Langkah"), translate("Status"), translate("Tindakan")]}
               rows={rows
                 .filter((r) => !type || r.request_type === type)
                 .map((r) => ({
@@ -216,7 +209,7 @@ export function Flows() {
                     labels[r.request_type],
                     <ApprovalTimeline steps={r.steps} />,
                     r.active ? 'Aktif' : 'Nonaktif',
-                    <button onClick={() => setEdit(r)}>Ubah</button>,
+                    <button onClick={() => setEdit(r)}>{translate("Ubah")}</button>,
                   ],
                 }))}
             />
@@ -242,9 +235,9 @@ export function Inbox({
   const [selected, setSelected] = useState<string[]>([])
   return (
     <>
-      {!embedded && <Heading title="Kotak masuk persetujuan" />}
+      {!embedded && <Heading title={translate("Kotak masuk persetujuan")} />}
       <section className="panel section">
-        <Field label="Jenis pengajuan">
+        <Field label={translate("Jenis pengajuan")}>
           <select
             value={filter}
             onChange={(e) => {
@@ -252,7 +245,7 @@ export function Inbox({
               setFilter(e.target.value)
             }}
           >
-            <option value="">Semua jenis</option>
+            <option value="">{translate("Semua jenis")}</option>
             {Object.entries(labels)
               .filter(([key]) => !only || only.includes(key as RequestType))
               .map(([key, label]) => (
@@ -282,7 +275,7 @@ export function Inbox({
                   <>
                     {rows.length ? (
                       <Table
-                        headings={['Pilih', 'Pengajuan', 'Tahapan', 'Status']}
+                        headings={[translate("Pilih"), translate("Pengajuan"), translate("Tahapan"), translate("Status")]}
                         rows={rows.map((t) => ({
                           id: t.id,
                           cells: [
@@ -331,7 +324,7 @@ export function Inbox({
                         ))}
                       </div>
                     )}
-                    {blocked && <p role="status">Persetujuan karyawan diperlukan untuk lembur.</p>}
+                    {blocked && <p role="status">{translate("Persetujuan karyawan diperlukan untuk lembur.")}</p>}
                   </>
                 )
               }}

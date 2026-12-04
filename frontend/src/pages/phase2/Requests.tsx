@@ -1,3 +1,4 @@
+import { translate } from '../../i18n'
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { addDays, format, parseISO, startOfISOWeek } from 'date-fns'
@@ -14,8 +15,8 @@ function Receipt({ employee }: { employee: string }) {
   const ocr = useMutation({ mutationFn: readOcr })
   return (
     <section className="panel section">
-      <h2>Ajukan reimbursement</h2>
-      <Field label="Foto struk">
+      <h2>{translate("Ajukan reimbursement")}</h2>
+      <Field label={translate("Foto struk")}>
         <input
           type="file"
           accept="image/*"
@@ -28,19 +29,19 @@ function Receipt({ employee }: { employee: string }) {
           }}
         />
       </Field>
-      {ocr.isPending && <p role="status">Membaca struk…</p>}
+      {ocr.isPending && <p role="status">{translate("Membaca struk…")}</p>}
       {ocr.error && <Failure error={ocr.error} retry={file ? () => ocr.mutate(file) : undefined} />}
       {file && ocr.data && (
         <Form
           key={file.name + file.lastModified}
-          title="Konfirmasi hasil OCR"
+          title={translate("Konfirmasi hasil OCR")}
           inputs={[
             { key: 'category', label: 'Kategori', choices: ['Transportasi', 'Konsumsi', 'Operasional'] },
             { key: 'merchant', label: 'Nama toko', value: ocr.data.merchant },
             { key: 'date', label: 'Tanggal struk', type: 'date', value: ocr.data.date },
             { key: 'amount', label: 'Nominal (Rp)', type: 'number', min: 1, value: ocr.data.amount },
           ]}
-          label="Konfirmasi dan ajukan"
+          label={translate("Konfirmasi dan ajukan")}
           submit={(f) => {
             f.set('receipt', file)
             return submitRequest('reimbursement', f, employee)
@@ -62,7 +63,7 @@ export function EmployeeRequests() {
   if (!employee) return <Missing text="Profil karyawan belum tersedia" />
   return (
     <>
-      <Heading title="Pengajuan karyawan" />
+      <Heading title={translate("Pengajuan karyawan")} />
       <nav className="actions">
         {['Lembur', 'Reimbursement', 'Kasbon', 'Resign'].map((name) => (
           <button key={name} aria-pressed={name === tab} onClick={() => setTab(name)}>
@@ -72,47 +73,45 @@ export function EmployeeRequests() {
       </nav>
       {tab === 'Lembur' && (
         <Form
-          title="Ajukan lembur"
+          title={translate("Ajukan lembur")}
           inputs={[
             { key: 'date', label: 'Tanggal', type: 'date' },
             { key: 'start_time', label: 'Mulai', type: 'time' },
             { key: 'end_time', label: 'Selesai', type: 'time' },
             { key: 'reason', label: 'Alasan', type: 'textarea' },
           ]}
-          label="Ajukan lembur"
+          label={translate("Ajukan lembur")}
           submit={(f) => submitRequest('lembur', f, employee)}
         >
           <label className="check">
-            <input type="checkbox" name="employee_consent" required />
-            Saya menyetujui pelaksanaan lembur ini.
-          </label>
+            <input type="checkbox" name="employee_consent" required /> {translate("Saya menyetujui pelaksanaan lembur ini.")} </label>
         </Form>
       )}
       {tab === 'Reimbursement' && <Receipt employee={employee} />}
       {tab === 'Kasbon' && (
         <Form
-          title="Ajukan kasbon"
+          title={translate("Ajukan kasbon")}
           inputs={[
             { key: 'principal', label: 'Pokok kasbon (Rp)', type: 'number', min: 1 },
             { key: 'reason', label: 'Alasan', type: 'textarea' },
           ]}
-          label="Kirim pengajuan"
+          label={translate("Kirim pengajuan")}
           submit={(f) => submitRequest('kasbon', f, employee)}
         />
       )}
       {tab === 'Resign' && (
         <Form
-          title="Ajukan pengunduran diri"
+          title={translate("Ajukan pengunduran diri")}
           inputs={[
             { key: 'last_day', label: 'Hari kerja terakhir', type: 'date' },
             { key: 'reason', label: 'Alasan', type: 'textarea' },
           ]}
-          label="Kirim pengajuan"
+          label={translate("Kirim pengajuan")}
           submit={(f) => submitRequest('resign', f, employee)}
         />
       )}
       <section className="panel section">
-        <h2>Riwayat pengajuan Anda</h2>
+        <h2>{translate("Riwayat pengajuan Anda")}</h2>
         <Rows kind="tasks" scope="me" employee={employee}>
           {(tasks) =>
             tasks.length ? (
@@ -145,17 +144,17 @@ export function Overtime() {
   })
   return (
     <>
-      <Heading title="Rekap lembur" />
+      <Heading title={translate("Rekap lembur")} />
       <People>
         {(people) => (
           <section className="panel section">
             <div className="filters">
-              <Field label="Minggu yang memuat tanggal">
+              <Field label={translate("Minggu yang memuat tanggal")}>
                 <input type="date" value={week} onChange={(e) => setWeek(e.target.value)} />
               </Field>
-              <Field label="Karyawan">
+              <Field label={translate("Karyawan")}>
                 <select value={person} onChange={(e) => setPerson(e.target.value)}>
-                  <option value="">Semua karyawan</option>
+                  <option value="">{translate("Semua karyawan")}</option>
                   {people.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.full_name}
@@ -164,11 +163,11 @@ export function Overtime() {
                 </select>
               </Field>
             </div>
-            <h3>Total per minggu</h3>
+            <h3>{translate("Total per minggu")}</h3>
             <Data query={weekly}>
               {({ data }) => (
                 <Table
-                  headings={['Awal minggu', 'Karyawan', 'Total jam']}
+                  headings={[translate("Awal minggu"), translate("Karyawan"), translate("Total jam")]}
                   numeric={[2]}
                   rows={data.map((r) => ({
                     id: r.employee_id + r.week_start,
@@ -181,7 +180,7 @@ export function Overtime() {
                 />
               )}
             </Data>
-            <h3>Rincian pengajuan</h3>
+            <h3>{translate("Rincian pengajuan")}</h3>
             <Rows
               kind="overtime"
               scope={me.role === 'manajer' ? 'team' : 'admin'}
@@ -202,12 +201,12 @@ export function Overtime() {
                       ))}
                     <Table
                       headings={[
-                        'Karyawan',
-                        'Tanggal',
-                        'Jam lembur',
-                        'Durasi (jam)',
-                        'Persetujuan karyawan',
-                        'Status',
+                        translate("Karyawan"),
+                        translate("Tanggal"),
+                        translate("Jam lembur"),
+                        translate("Durasi (jam)"),
+                        translate("Persetujuan karyawan"),
+                        translate("Status"),
                       ]}
                       numeric={[3]}
                       rows={rows.map((r) => ({
@@ -236,13 +235,13 @@ export function Overtime() {
 export function Finance() {
   return (
     <>
-      <Heading title="Reimbursement dan kasbon" />
+      <Heading title={translate("Reimbursement dan kasbon")} />
       <Inbox embedded only={['reimbursement', 'kasbon']} />
       <People>
         {(people) => (
           <>
             <section className="panel section">
-              <h2>Klaim reimbursement</h2>
+              <h2>{translate("Klaim reimbursement")}</h2>
               <Rows kind="claims">
                 {(rows) =>
                   rows.length ? (
@@ -268,7 +267,7 @@ export function Finance() {
               </Rows>
             </section>
             <section className="panel section">
-              <h2>Jadwal cicilan</h2>
+              <h2>{translate("Jadwal cicilan")}</h2>
               <Rows kind="loans">
                 {(rows) =>
                   rows.length ? (
@@ -279,7 +278,7 @@ export function Finance() {
                         </h3>
                         <Badge value={r.status} />
                         <Table
-                          headings={['Periode', 'Angsuran', 'Status']}
+                          headings={[translate("Periode"), translate("Angsuran"), translate("Status")]}
                           numeric={[1]}
                           rows={r.installments.map((i) => ({
                             id: i.period,
