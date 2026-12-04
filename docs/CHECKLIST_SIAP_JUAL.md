@@ -20,7 +20,8 @@ Status per 5 Desember 2026. Centang bila sudah selesai.
 - [ ] **Tinjauan ahli hukum** untuk `LISENSI.md` dan semua file di `legal/`.
 - [ ] **Putuskan harga dan paket.** Usulan ada di `HALAMAN_PRODUK.md`.
 - [ ] **Pasang halaman produk** di svana.id, dengan klaim sebatas `FITUR.md` bagian "Siap".
-- [ ] **Tentukan cara mengirim kode ke pembeli**: ZIP atau undangan repo GitHub privat. Jangan jadikan repo ini publik.
+- [ ] **Jadikan repo GitHub `appleswand/hris-svana` privat.** Saat ini repo **publik**, jadi siapa pun bisa mengunduh kodenya gratis. Caranya: GitHub → repo → Settings → General → Danger Zone → Change visibility. Setelah itu, pastikan build Cloudflare masih berjalan.
+- [ ] **Tentukan cara mengirim kode ke pembeli**: file ZIP atau undangan ke repo privat.
 - [ ] **1–2 pembeli percontohan** dengan harga khusus, dipasangkan oleh SVANA, sebelum dijual bebas.
 
 ## Sebaiknya (meningkatkan nilai jual)
