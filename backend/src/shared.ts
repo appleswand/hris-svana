@@ -1,0 +1,97 @@
+// Fungsi bersama antar-rute: hak akses per karyawan, tautan berkas bertanda tangan, idempotensi.
+import { hmac } from './crypto.ts'
+import { all, fail, first, isAdmin, json, run } from './http.ts'
+import type { Ctx, Env, Row } from './types.ts'
+import { jakartaStamp } from './rules/time.ts'
+
+export const now = () => jakartaStamp()
+
+/** Klausa WHERE untuk karyawan yang boleh dilihat pengguna: admin semua, manajer timnya, karyawan dirinya. */
+export function employeeScope(c: Ctx, column = 'e.id') {
+  if (isAdmin(c)) return { sql: '1 = 1', args: [] as unknown[] }
+  if (!c.user.employee_id) return { sql: '1 = 0', args: [] as unknown[] }
+  if (c.user.role === 'manajer') {
+    return { sql: `(${column} = ? OR ${column} IN (SELECT id FROM employees WHERE manager_id = ?))`, args: [c.user.employee_id, c.user.employee_id] }
+  }
+  return { sql: `${column} = ?`, args: [c.user.employee_id] }
+}
+
+export async function loadEmployee(c: Ctx, id: string) {
+  const scope = employeeScope(c)
+  const row = await first(c, `SELECT e.* FROM employees e WHERE e.id = ? AND e.company_id = ? AND ${scope.sql}`, id, c.user.company_id, ...scope.args)
+  return row ?? fail(404, 'tidak_ditemukan', 'Karyawan tidak ditemukan.')
+}
+
+/** Penyetuju: admin, atau manajer langsung karyawan itu. Tidak boleh menyetujui pengajuan sendiri. */
+export async function assertApprover(c: Ctx, employeeId: string) {
+  if (employeeId === c.user.employee_id) fail(403, 'dilarang', 'Anda tidak bisa menyetujui pengajuan sendiri.')
+  if (isAdmin(c)) return
+  const row = await first(c, 'SELECT manager_id FROM employees WHERE id = ? AND company_id = ?', employeeId, c.user.company_id)
+  if (c.user.role !== 'manajer' || row?.manager_id !== c.user.employee_id) fail(403, 'dilarang', 'Hanya atasan langsung atau Admin HR yang bisa memutuskan.')
+}
+
+export const ownEmployeeId = (c: Ctx) => c.user.employee_id ?? fail(403, 'bukan_karyawan', 'Akun ini tidak terhubung dengan data karyawan.')
+
+/** Tautan berkas di R2 yang berlaku sementara, aman dipakai di <img src>. */
+export async function signedUrl(c: Ctx, key: string | null | unknown, seconds = 86_400) {
+  if (typeof key !== 'string' || !key) return null
+  const exp = Math.floor(Date.now() / 1000) + seconds
+  const sig = await hmac(`${key}:${exp}`, c.env.SIGNING_KEY)
+  return `${c.url.origin}/api/v1/files?key=${encodeURIComponent(key)}&exp=${exp}&sig=${sig}`
+}
+
+export async function serveSignedFile(env: Env, url: URL) {
+  const key = url.searchParams.get('key') ?? ''
+  const exp = Number(url.searchParams.get('exp'))
+  const sig = url.searchParams.get('sig') ?? ''
+  if (!key || !(exp > Date.now() / 1000) || sig !== await hmac(`${key}:${exp}`, env.SIGNING_KEY)) {
+    return json({ error: { code: 'tautan_tidak_berlaku', message: 'Tautan berkas tidak berlaku.' } }, 403)
+  }
+  const object = await env.FILES.get(key)
+  if (!object) return json({ error: { code: 'tidak_ditemukan', message: 'Berkas tidak ditemukan.' } }, 404)
+  return new Response(object.body, {
+    headers: { 'Content-Type': object.httpMetadata?.contentType ?? 'application/octet-stream', 'Cache-Control': 'private, max-age=3600' },
+  })
+}
+
+export async function storeUpload(c: Ctx, file: unknown, prefix: string, { image = false, maxMb = 5 } = {}) {
+  if (!(file instanceof File) || file.size === 0) return null
+  if (file.size > maxMb * 1024 * 1024) fail(422, 'berkas_terlalu_besar', `Ukuran berkas maksimal ${maxMb} MB.`)
+  if (image && !file.type.startsWith('image/')) fail(422, 'bukan_gambar', 'Berkas harus berupa gambar.')
+  const ext = (file.name.match(/\.(\w{1,5})$/)?.[1] ?? 'bin').toLowerCase()
+  const key = `${c.user.company_id}/${prefix}/${crypto.randomUUID()}.${ext}`
+  await c.env.FILES.put(key, await file.arrayBuffer(), { httpMetadata: { contentType: file.type || 'application/octet-stream' } })
+  return key
+}
+
+/** Header Idempotency-Key: permintaan yang sama dikirim ulang (antrean offline) mendapat jawaban yang sama. */
+export async function idempotent(c: Ctx, action: () => Promise<unknown>) {
+  const key = c.req.headers.get('Idempotency-Key')
+  if (!key) return action()
+  const saved = await first(c, 'SELECT status, body FROM idempotency WHERE user_id = ? AND key = ?', c.user.id, key)
+  if (saved) return json(JSON.parse(String(saved.body)), Number(saved.status))
+  const result = await action()
+  await run(c, 'INSERT OR IGNORE INTO idempotency (user_id, key, status, body, created_at) VALUES (?, ?, 200, ?, ?)',
+    c.user.id, key, JSON.stringify(result), now())
+  return result
+}
+
+export async function ruleValue(c: Ctx, key: string, date: string) {
+  const row = await first(c, 'SELECT value FROM rule_values WHERE key = ? AND effective_from <= ? ORDER BY effective_from DESC LIMIT 1', key, date)
+  return row ? Number(row.value) : fail(500, 'aturan_kosong', `Nilai aturan "${key}" belum diisi.`)
+}
+
+export async function notify(c: Ctx, userIds: string[], title: string, bodyText: string, link: string | null) {
+  const at = now()
+  for (const userId of userIds) {
+    await run(c, 'INSERT INTO notifications (id, company_id, user_id, title, body, link, read, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
+      crypto.randomUUID(), c.user.company_id, userId, title, bodyText, link, at)
+  }
+}
+
+export const usersOfEmployees = async (c: Ctx, employeeIds: string[]) => employeeIds.length
+  ? (await all<{ id: string }>(c, `SELECT id FROM users WHERE active = 1 AND company_id = ? AND employee_id IN (${employeeIds.map(() => '?').join(',')})`,
+    c.user.company_id, ...employeeIds)).map((row) => row.id)
+  : []
+
+export const pick = (data: Row, keys: string[]) => Object.fromEntries(keys.filter((key) => data[key] !== undefined).map((key) => [key, data[key]]))

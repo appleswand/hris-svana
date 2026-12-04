@@ -1,0 +1,229 @@
+// Akun, perusahaan, organisasi, lokasi, notifikasi, dashboard.
+import { encrypt, mask, newToken, sha256Hex } from '../crypto.ts'
+import { ADMIN, all, body, bool, fail, first, json, list, notFound, query, required, run, stmt } from '../http.ts'
+import { addDays, daysBetween, jakartaDate } from '../rules/time.ts'
+import { employeeScope, now, pick } from '../shared.ts'
+import type { Ctx, Role, Route, Row } from '../types.ts'
+import { DEFAULT_COMPONENTS, DEFAULT_LEAVE_TYPES, HOLIDAYS_2026 } from '../seed.ts'
+import { payrollRunRow } from './payroll.ts'
+
+const ROLES: Role[] = ['karyawan', 'manajer', 'admin_hr', 'owner']
+
+async function issueToken(c: Ctx, userId: string) {
+  const token = newToken()
+  await run(c, 'INSERT INTO api_tokens (id, user_id, token_hash, created_at) VALUES (?, ?, ?, ?)', crypto.randomUUID(), userId, await sha256Hex(token), now())
+  return token
+}
+
+export const companyRow = (row: Row) => ({
+  id: row.id, name: row.name, npwp_masked: row.npwp_masked, logo_url: row.logo_url ?? null, timezone: 'Asia/Jakarta',
+  payroll_cutoff_day: row.payroll_cutoff_day, umk: row.umk ?? null, jkk_rate: row.jkk_rate, late_grace_minutes: row.late_grace_minutes,
+})
+
+const locationRow = (row: Row) => ({ id: row.id, name: row.name, address: row.address, lat: row.lat, lng: row.lng, radius_m: row.radius_m })
+
+export const coreRoutes: Route[] = [
+  // Penyiapan pertama: membuat perusahaan, data bawaan, dan akun pemilik. Hanya bisa sekali.
+  {
+    method: 'POST', path: '/setup', public: true,
+    async handler(c) {
+      if (c.req.headers.get('Authorization') !== `Bearer ${c.env.SETUP_TOKEN}` || !c.env.SETUP_TOKEN) fail(401, 'tidak_berwenang', 'Token penyiapan salah.')
+      if (await first(c, 'SELECT id FROM companies LIMIT 1')) fail(409, 'sudah_disiapkan', 'Sistem sudah pernah disiapkan.')
+      const data = await body(c)
+      required(data, ['company_name', 'owner_name'])
+      const companyId = crypto.randomUUID()
+      const userId = crypto.randomUUID()
+      const at = now()
+      await c.env.DB.batch([
+        stmt(c, 'INSERT INTO companies (id, name, created_at) VALUES (?, ?, ?)', companyId, data.company_name, at),
+        ...DEFAULT_COMPONENTS.map((p) => stmt(c, 'INSERT INTO pay_components (id, company_id, code, name, kind, taxable, recurring, bpjs_base, system) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          crypto.randomUUID(), companyId, p.code, p.name, p.kind, p.taxable ? 1 : 0, p.recurring ? 1 : 0, p.bpjs_base ? 1 : 0, p.system ? 1 : 0)),
+        ...DEFAULT_LEAVE_TYPES.map((t) => stmt(c, 'INSERT INTO leave_types (id, company_id, name, requires_attachment, annual_quota, min_service_months) VALUES (?, ?, ?, ?, ?, ?)',
+          crypto.randomUUID(), companyId, t.name, t.requires_attachment ? 1 : 0, t.annual_quota, t.min_service_months)),
+        ...HOLIDAYS_2026.map(([date, name, kind]) => stmt(c, 'INSERT INTO holidays (company_id, date, name, kind) VALUES (?, ?, ?, ?)', companyId, date, name, kind)),
+        stmt(c, 'INSERT INTO users (id, company_id, role, full_name, created_at) VALUES (?, ?, ?, ?, ?)', userId, companyId, 'owner', data.owner_name, at),
+      ])
+      return json({ company_id: companyId, user_id: userId, token: await issueToken(c, userId) }, 201)
+    },
+  },
+  {
+    method: 'GET', path: '/me',
+    async handler(c) {
+      const company = await first(c, 'SELECT * FROM companies WHERE id = ?', c.user.company_id)
+      return { user_id: c.user.id, employee_id: c.user.employee_id, full_name: c.user.full_name, role: c.user.role, company: companyRow(company!) }
+    },
+  },
+  // Akun pengguna. Token hanya ditampilkan sekali; simpan dan kirimkan ke karyawan lewat jalur aman.
+  {
+    method: 'GET', path: '/users', roles: ADMIN,
+    handler: async (c) => list(c, (await all(c, 'SELECT id, employee_id, role, full_name, active, created_at FROM users WHERE company_id = ? ORDER BY full_name', c.user.company_id))
+      .map((u) => ({ ...u, active: bool(u.active) }))),
+  },
+  {
+    method: 'POST', path: '/users', roles: ADMIN,
+    async handler(c) {
+      const data = await body(c)
+      required(data, ['role'])
+      if (!ROLES.includes(data.role as Role)) fail(422, 'validasi', 'Peran tidak dikenal.', { role: 'Pilih karyawan, manajer, admin_hr, atau owner.' })
+      if (data.role === 'owner' && c.user.role !== 'owner') fail(403, 'dilarang', 'Hanya pemilik yang bisa membuat akun pemilik.')
+      let fullName = data.full_name as string | undefined
+      if (data.employee_id) {
+        const employee = await first(c, 'SELECT full_name FROM employees WHERE id = ? AND company_id = ?', data.employee_id, c.user.company_id) ?? notFound('Karyawan')
+        if (await first(c, 'SELECT id FROM users WHERE employee_id = ? AND active = 1', data.employee_id)) fail(409, 'sudah_ada', 'Karyawan ini sudah punya akun.')
+        fullName ??= String(employee.full_name)
+      }
+      if (!fullName) fail(422, 'validasi', 'Isi nama atau pilih karyawan.', { full_name: 'Wajib diisi.' })
+      const id = crypto.randomUUID()
+      await run(c, 'INSERT INTO users (id, company_id, employee_id, role, full_name, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        id, c.user.company_id, data.employee_id ?? null, data.role, fullName, now())
+      return json({ user_id: id, token: await issueToken(c, id) }, 201)
+    },
+  },
+  {
+    method: 'POST', path: '/users/:id/tokens', roles: ADMIN,
+    async handler(c) {
+      const user = await first(c, 'SELECT role FROM users WHERE id = ? AND company_id = ?', c.params.id, c.user.company_id) ?? notFound('Pengguna')
+      if (user.role === 'owner' && c.user.role !== 'owner') fail(403, 'dilarang', 'Hanya pemilik yang bisa mengganti token pemilik.')
+      await run(c, 'UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', now(), c.params.id)
+      return json({ user_id: c.params.id, token: await issueToken(c, c.params.id) }, 201)
+    },
+  },
+  {
+    method: 'PATCH', path: '/company', roles: ADMIN,
+    async handler(c) {
+      const data = pick(await body(c), ['name', 'payroll_cutoff_day', 'umk', 'jkk_rate', 'late_grace_minutes', 'npwp'])
+      if (data.payroll_cutoff_day !== undefined && !(Number(data.payroll_cutoff_day) >= 1 && Number(data.payroll_cutoff_day) <= 31)) {
+        fail(422, 'validasi', 'Tanggal tutup payroll harus 1–31.', { payroll_cutoff_day: 'Isi angka 1–31.' })
+      }
+      if (data.jkk_rate !== undefined && !(Number(data.jkk_rate) >= 0.0024 && Number(data.jkk_rate) <= 0.0174)) {
+        fail(422, 'validasi', 'Tarif JKK harus antara 0,0024 dan 0,0174.', { jkk_rate: 'Contoh: 0.0024 untuk risiko sangat rendah.' })
+      }
+      if (typeof data.npwp === 'string') {
+        await run(c, 'UPDATE companies SET npwp_enc = ?, npwp_masked = ? WHERE id = ?', await encrypt(data.npwp, c.env.DATA_KEY), mask(data.npwp), c.user.company_id)
+        delete data.npwp
+      }
+      for (const [key, value] of Object.entries(data)) await run(c, `UPDATE companies SET ${key} = ? WHERE id = ?`, value, c.user.company_id)
+      return companyRow((await first(c, 'SELECT * FROM companies WHERE id = ?', c.user.company_id))!)
+    },
+  },
+  {
+    method: 'GET', path: '/holidays',
+    handler: async (c) => list(c, await all(c, "SELECT date, name, kind FROM holidays WHERE company_id = ? AND (? IS NULL OR substr(date, 1, 4) = ?) ORDER BY date",
+      c.user.company_id, query(c, 'year') ?? null, query(c, 'year') ?? null)),
+  },
+  {
+    method: 'PUT', path: '/holidays', roles: ADMIN,
+    async handler(c) {
+      const data = await body(c)
+      const items = Array.isArray(data.holidays) ? data.holidays as Row[] : fail(422, 'validasi', 'Kirim { holidays: [{ date, name, kind }] }.')
+      for (const h of items) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(h.date)) || !h.name || !['libur_nasional', 'cuti_bersama'].includes(String(h.kind))) fail(422, 'validasi', `Data libur tidak valid: ${JSON.stringify(h)}`)
+        await run(c, 'INSERT OR REPLACE INTO holidays (company_id, date, name, kind) VALUES (?, ?, ?, ?)', c.user.company_id, h.date, h.name, h.kind)
+      }
+      return { saved: items.length }
+    },
+  },
+  {
+    method: 'GET', path: '/org-units',
+    handler: async (c) => list(c, await all(c, 'SELECT id, name, parent_id, head_employee_id FROM org_units WHERE company_id = ? ORDER BY name', c.user.company_id)),
+  },
+  {
+    method: 'POST', path: '/org-units', roles: ADMIN,
+    async handler(c) {
+      const data = await body(c)
+      required(data, ['name'])
+      const id = crypto.randomUUID()
+      await run(c, 'INSERT INTO org_units (id, company_id, name, parent_id, head_employee_id) VALUES (?, ?, ?, ?, ?)',
+        id, c.user.company_id, data.name, data.parent_id ?? null, data.head_employee_id ?? null)
+      return json({ id, name: data.name, parent_id: data.parent_id ?? null, head_employee_id: data.head_employee_id ?? null }, 201)
+    },
+  },
+  {
+    method: 'GET', path: '/positions',
+    handler: async (c) => list(c, await all(c, 'SELECT id, name, org_unit_id, grade FROM positions WHERE company_id = ? ORDER BY name', c.user.company_id)),
+  },
+  {
+    method: 'POST', path: '/positions', roles: ADMIN,
+    async handler(c) {
+      const data = await body(c)
+      required(data, ['name', 'org_unit_id'])
+      await first(c, 'SELECT id FROM org_units WHERE id = ? AND company_id = ?', data.org_unit_id, c.user.company_id) ?? notFound('Unit kerja')
+      const id = crypto.randomUUID()
+      await run(c, 'INSERT INTO positions (id, company_id, name, org_unit_id, grade) VALUES (?, ?, ?, ?, ?)', id, c.user.company_id, data.name, data.org_unit_id, data.grade ?? null)
+      return json({ id, name: data.name, org_unit_id: data.org_unit_id, grade: data.grade ?? null }, 201)
+    },
+  },
+  {
+    method: 'GET', path: '/locations',
+    handler: async (c) => list(c, (await all(c, 'SELECT * FROM work_locations WHERE company_id = ? ORDER BY name', c.user.company_id)).map(locationRow)),
+  },
+  {
+    method: 'POST', path: '/locations', roles: ADMIN,
+    async handler(c) {
+      const data = await body(c)
+      required(data, ['name', 'lat', 'lng', 'radius_m'])
+      const id = crypto.randomUUID()
+      await run(c, 'INSERT INTO work_locations (id, company_id, name, address, lat, lng, radius_m) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        id, c.user.company_id, data.name, data.address ?? '', Number(data.lat), Number(data.lng), Number(data.radius_m))
+      return json(locationRow((await first(c, 'SELECT * FROM work_locations WHERE id = ?', id))!), 201)
+    },
+  },
+  {
+    method: 'PATCH', path: '/locations/:id', roles: ADMIN,
+    async handler(c) {
+      await first(c, 'SELECT id FROM work_locations WHERE id = ? AND company_id = ?', c.params.id, c.user.company_id) ?? notFound('Lokasi')
+      const data = pick(await body(c), ['name', 'address', 'lat', 'lng', 'radius_m'])
+      for (const [key, value] of Object.entries(data)) await run(c, `UPDATE work_locations SET ${key} = ? WHERE id = ?`, value, c.params.id)
+      return locationRow((await first(c, 'SELECT * FROM work_locations WHERE id = ?', c.params.id))!)
+    },
+  },
+  {
+    method: 'GET', path: '/notifications',
+    handler: async (c) => list(c, (await all(c, 'SELECT id, title, body, link, read, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 200', c.user.id))
+      .map((n) => ({ ...n, read: bool(n.read) }))),
+  },
+  {
+    method: 'POST', path: '/notifications/:id/read',
+    async handler(c) {
+      await run(c, 'UPDATE notifications SET read = 1 WHERE id = ? AND user_id = ?', c.params.id, c.user.id)
+      return new Response(null, { status: 204 })
+    },
+  },
+  {
+    method: 'GET', path: '/dashboard/summary',
+    async handler(c) {
+      const today = jakartaDate()
+      const scope = employeeScope(c)
+      const count = async (sql: string, ...args: unknown[]) => Number((await first(c, sql, ...args))?.n ?? 0)
+      const base = `FROM employees e WHERE e.company_id = ? AND ${scope.sql}`
+      const args = [c.user.company_id, ...scope.args]
+      const contracts = await all(c, `SELECT k.* FROM contracts k JOIN employees e ON e.id = k.employee_id WHERE k.company_id = ? AND ${scope.sql} AND k.type = 'PKWT' AND k.end_date IS NOT NULL AND e.status IN ('aktif','cuti')`, ...args)
+      const latest = new Map<string, Row>()
+      for (const k of contracts) if (!latest.has(String(k.employee_id)) || String(k.start_date) > String(latest.get(String(k.employee_id))!.start_date)) latest.set(String(k.employee_id), k)
+      const latestRun = await first(c, 'SELECT * FROM payroll_runs WHERE company_id = ? ORDER BY period DESC LIMIT 1', c.user.company_id)
+      return {
+        headcount: await count(`SELECT COUNT(*) n ${base} AND e.status IN ('aktif','cuti')`, ...args),
+        present_today: await count(`SELECT COUNT(*) n FROM attendance a JOIN employees e ON e.id = a.employee_id WHERE e.company_id = ? AND ${scope.sql} AND a.date = ? AND a.status IN ('hadir','terlambat')`, ...args, today),
+        late_today: await count(`SELECT COUNT(*) n FROM attendance a JOIN employees e ON e.id = a.employee_id WHERE e.company_id = ? AND ${scope.sql} AND a.date = ? AND a.status = 'terlambat'`, ...args, today),
+        on_leave_today: await count(`SELECT COUNT(*) n FROM leave_requests l JOIN employees e ON e.id = l.employee_id WHERE e.company_id = ? AND ${scope.sql} AND l.status = 'disetujui' AND ? BETWEEN l.start_date AND l.end_date`, ...args, today),
+        pending_approvals: c.user.role === 'karyawan' ? 0
+          : await count(`SELECT COUNT(*) n FROM leave_requests l JOIN employees e ON e.id = l.employee_id WHERE e.company_id = ? AND ${scope.sql} AND l.status = 'menunggu' AND e.id IS NOT ?`, ...args, c.user.employee_id)
+          + await count(`SELECT COUNT(*) n FROM attendance_corrections k JOIN attendance a ON a.id = k.attendance_id JOIN employees e ON e.id = a.employee_id WHERE e.company_id = ? AND ${scope.sql} AND k.status = 'diajukan' AND e.id IS NOT ?`, ...args, c.user.employee_id),
+        contracts_expiring_60d: [...latest.values()].filter((k) => daysBetween(today, String(k.end_date)) <= 60).length,
+        current_payroll: latestRun && c.user.role !== 'karyawan' ? payrollRunRow(latestRun) : null,
+      }
+    },
+  },
+  {
+    method: 'GET', path: '/dashboard/attendance-trend',
+    async handler(c) {
+      const to = jakartaDate()
+      const from = addDays(to, -29)
+      const scope = employeeScope(c)
+      const rows = await all(c, `SELECT a.date, COUNT(*) present FROM attendance a JOIN employees e ON e.id = a.employee_id WHERE e.company_id = ? AND ${scope.sql} AND a.date BETWEEN ? AND ? AND a.status IN ('hadir','terlambat') GROUP BY a.date`,
+        c.user.company_id, ...scope.args, from, to)
+      const byDate = new Map(rows.map((r) => [r.date, Number(r.present)]))
+      return Array.from({ length: 30 }, (_, i) => addDays(from, i)).map((date) => ({ date, present: byDate.get(date) ?? 0 }))
+    },
+  },
+]

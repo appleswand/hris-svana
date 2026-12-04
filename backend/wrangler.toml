@@ -1,0 +1,22 @@
+name = "hris-svana-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Alamat tampilan yang boleh memanggil API, dipisah koma.
+ALLOWED_ORIGINS = "http://localhost:5173"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hris-svana"
+database_id = "ISI_DARI_PERINTAH_wrangler_d1_create"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "hris-svana-files"
+
+# Rahasia (jangan ditulis di sini), isi dengan: npx wrangler secret put NAMA
+#   DATA_KEY     kunci enkripsi NIK/NPWP/rekening (base64 32 byte)
+#   SIGNING_KEY  kunci tautan berkas
+#   SETUP_TOKEN  token sekali pakai untuk POST /api/v1/setup

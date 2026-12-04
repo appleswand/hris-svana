@@ -1,0 +1,36 @@
+const encoder = new TextEncoder()
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
+const unb64 = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0))
+const b64url = (bytes: Uint8Array) => b64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+
+export async function sha256Hex(text: string) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text)))
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+export const newToken = () => 'hris_' + b64url(crypto.getRandomValues(new Uint8Array(32)))
+
+const aesKey = (keyB64: string) => crypto.subtle.importKey('raw', unb64(keyB64), 'AES-GCM', false, ['encrypt', 'decrypt'])
+
+export async function encrypt(plain: string, keyB64: string) {
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(keyB64), encoder.encode(plain)))
+  return b64(iv) + '.' + b64(cipher)
+}
+
+export async function decrypt(stored: string, keyB64: string) {
+  const [iv, cipher] = stored.split('.')
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, await aesKey(keyB64), unb64(cipher))
+  return new TextDecoder().decode(plain)
+}
+
+export async function hmac(text: string, secret: string) {
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  return b64url(new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(text))))
+}
+
+/** "3515010101900001" -> "3515********0001" */
+export function mask(value: string) {
+  const clean = value.replace(/\s/g, '')
+  return clean.length <= 8 ? '*'.repeat(clean.length) : clean.slice(0, 4) + '*'.repeat(clean.length - 8) + clean.slice(-4)
+}
