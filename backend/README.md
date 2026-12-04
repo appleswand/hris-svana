@@ -28,7 +28,17 @@ npm test
 
 ## Memasang ke Cloudflare (sekali saja, dari MacBook)
 
-Jalankan perintah ini satu per satu di aplikasi **Terminal**. Ganti teks dalam `< >` dengan milik Anda.
+**Cara mudah:** buka aplikasi **Terminal**, lalu jalankan:
+
+```sh
+git clone https://github.com/appleswand/hris-svana.git
+cd hris-svana/backend
+bash scripts/pasang.sh
+```
+
+Skrip mengerjakan langkah 1–9 di bawah dan bisa dijalankan ulang bila terhenti. Kunci rahasia dan token Pemilik disimpan otomatis di aplikasi **Keychain Access** (cari "hris-svana"). Setelah selesai, lanjutkan langkah 10.
+
+**Cara manual:** jalankan perintah ini satu per satu di **Terminal**. Ganti teks dalam `< >` dengan milik Anda.
 
 1. Ambil kode terbaru dan masuk ke folder backend:
    ```sh
