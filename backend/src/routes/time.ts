@@ -230,7 +230,7 @@ export const timeRoutes: Route[] = [
           check_in_method = CASE WHEN ? IS NULL THEN check_in_method ELSE 'manual' END, late_minutes = ?, status = ? WHERE id = ?`,
           correction.check_in_at ?? null, correction.check_out_at ?? null, correction.check_in_at ?? null, late, late > 0 ? 'terlambat' : 'hadir', correction.attendance_id)
       }
-      await notify(c, await usersOfEmployees(c, [String(correction.employee_id)]), approve ? 'Koreksi absensi disetujui' : 'Koreksi absensi ditolak', String(correction.reason), '/app/absen')
+      await notify(c, await usersOfEmployees(c, [String(correction.employee_id)]), approve ? 'Koreksi absensi disetujui' : 'Koreksi absensi ditolak', String(correction.reason), '/app/kehadiran')
       return attendanceRow(await loadAttendance(c, String(correction.attendance_id)))
     },
   },
@@ -316,7 +316,7 @@ export const timeRoutes: Route[] = [
           await assertApprover(c, String(request.employee_id))
           if (request.status !== 'menunggu') fail(409, 'sudah_diproses', 'Pengajuan sudah diproses atau tidak ditemukan.')
           await run(c, 'UPDATE leave_requests SET status = ?, approver_id = ?, decided_at = ?, note = ? WHERE id = ?', status, c.user.id, now(), noteText, request.id)
-          await notify(c, await usersOfEmployees(c, [String(request.employee_id)]), `Cuti ${status}`, `Pengajuan ${String(request.start_date)} s.d. ${String(request.end_date)} ${status}.`, '/app/pengajuan')
+          await notify(c, await usersOfEmployees(c, [String(request.employee_id)]), `Cuti ${status}`, `Pengajuan ${String(request.start_date)} s.d. ${String(request.end_date)} ${status}.`, '/app/cuti')
         }
       }
       return leaveRow(c, (await first(c, 'SELECT * FROM leave_requests WHERE id = ?', request.id))!)

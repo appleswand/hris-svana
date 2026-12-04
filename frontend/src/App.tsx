@@ -110,7 +110,7 @@ function Notices() {
   return <details className="popup"><summary className="icon-button" aria-label={tr("Notifikasi")}><Bell size={20} />{query.data?.data.some((item) => !item.read) && <i className="dot" />}</summary>
     <div className="popover panel section"><h2>Notifikasi</h2>{read.error && <Failure error={read.error} />}
       <Data query={query}>{({ data }) => data.length ? data.map((item) => <div className="notice" key={item.id}>
-        <strong>{item.link?.startsWith('/app/') && !item.link.startsWith('//') ? <Link to={item.link}>{item.title}</Link> : item.title}</strong><p>{item.body}</p>
+        <strong>{item.link && /^\/(app|admin)\/[a-z0-9/-]*$/.test(item.link) ? <Link to={item.link}>{item.title}</Link> : item.title}</strong><p>{item.body}</p>
         {!item.read && <button disabled={read.isPending} onClick={() => read.mutate(item.id)}>Tandai dibaca</button>}
       </div>) : <Empty title="Tidak ada notifikasi" />}</Data>
     </div>

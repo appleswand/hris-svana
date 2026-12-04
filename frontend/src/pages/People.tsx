@@ -4,13 +4,14 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Plus, Search, Upload } from 'lucide-react'
-import { getContracts, getEmployee, getEmployees, getPositions, getUnits, saveEmployee, type EmployeeInput } from '../api/employees'
+import { getContracts, getEmployee, getEmployees, getPayItems, getPositions, getUnits, saveEmployee, savePayItems, type EmployeeInput } from '../api/employees'
+import { getComponents } from '../api/payroll'
 import { importEmployees, previewEmployeeImport } from '../api/employee-import'
 import { getAttendance } from '../api/attendance'
 import { getBalances, getLeaves } from '../api/leave'
 import { getLocations } from '../api/schedule'
 import { useSession } from '../components/session'
-import { ArrowLink, Badge, ConfirmDialog, Data, Empty, Failure, Field, Heading, MaskedText, Table, initials } from '../components/ui'
+import { ArrowLink, Badge, ConfirmDialog, Data, Empty, Failure, Field, Heading, Loading, MaskedText, Table, initials } from '../components/ui'
 import { date, time } from '../format'
 import type { Employee } from '../types'
 import { DataTable } from '../components/DataTable'
@@ -114,6 +115,7 @@ function EmployeeTabs({ person }: { person: Employee }) {
     {tab === 'Kontrak' && <Data query={contracts}>{({ data }) => <Table headings={[translate("Jenis"),translate("Mulai"),translate("Berakhir"),translate("Peringatan")]} rows={data.map((item) => ({ id: item.id, cells: [item.type, date(item.start_date), date(item.end_date), item.warning ?? '—'] }))} />}</Data>}
     {tab === 'Gaji & Bank' && <dl className="summary"><div><dt>{translate("NPWP")}</dt><dd><MaskedText value={person.npwp_masked} /></dd></div>
       <div><dt>{translate("Bank")}</dt><dd>{person.bank_name ?? '—'}</dd></div><div><dt>{translate("Rekening")}</dt><dd><MaskedText value={person.bank_account_masked} /></dd></div></dl>}
+    {tab === 'Gaji & Bank' && <PayItems person={person} />}
     {tab === 'Kehadiran' && <Data query={attendance}>{({ data }) => <Table headings={[translate("Tanggal"),translate("Masuk"),translate("Pulang"),translate("Status")]} rows={data.map((item) => ({ id: item.id, cells: [date(item.date), time(item.check_in_at), time(item.check_out_at), <Badge value={item.status} />] }))} />}</Data>}
     {tab === 'Cuti' && <><Data query={balance}>{({ data }) => data.length ? <dl className="summary">{data.map((item) => <div key={item.leave_type_id}><dt>{translate("Saldo")} {item.year}</dt><dd>{item.remaining} {translate("hari")}</dd></div>)}</dl> : <Empty title={translate("Belum ada saldo cuti")} />}</Data>
       <Data query={leave}>{({ data }) => <Table headings={[translate("Mulai"),translate("Selesai"),translate("Status")]} rows={data.map((item) => ({ id: item.id, cells: [date(item.start_date), date(item.end_date), <Badge value={item.status} />] }))} />}</Data></>}
@@ -127,6 +129,7 @@ function EmployeeForm({ person, onDone }: { person?: Employee; onDone?: () => vo
   const units = useQuery({ queryKey: ['units'], queryFn: getUnits })
   const positions = useQuery({ queryKey: ['positions'], queryFn: getPositions })
   const locations = useQuery({ queryKey: ['locations'], queryFn: getLocations })
+  const managers = useQuery({ queryKey: ['employees', 'atasan'], queryFn: () => getEmployees({ status: 'aktif', per_page: 100 }) })
   const [unit, setUnit] = useState(person?.org_unit_id ?? '')
   const [step, setStep] = useState(0)
   const mutation = useMutation({
@@ -145,6 +148,8 @@ function EmployeeForm({ person, onDone }: { person?: Employee; onDone?: () => vo
     if (current.some((element) => !element.reportValidity())) return
     if (step < 3) return setStep(step + 1)
     const values = Object.fromEntries(new FormData(form)) as unknown as EmployeeInput
+    // NIK, NPWP, rekening, atasan: kosong berarti tidak diubah (nilai lama tersimpan terenkripsi di mesin).
+    for (const key of ['nik', 'npwp', 'bank_name', 'bank_account', 'manager_id'] as const) if (!values[key]) delete values[key]
     mutation.mutate({ ...values, email: values.email || null })
   }
   const textFields = [
@@ -169,7 +174,13 @@ function EmployeeForm({ person, onDone }: { person?: Employee; onDone?: () => vo
         <Field label={translate("Status")} field="status" error={mutation.error}><select name="status" defaultValue={person?.status}>{['aktif','cuti','resign','phk'].map((value) => <option key={value}>{value}</option>)}</select></Field>
         </div><div hidden={step !== 3} className="form-grid wizard-step">
         <Field label={translate("Status PTKP")} field="ptkp_status" error={mutation.error}><input name="ptkp_status" defaultValue={person?.ptkp_status} placeholder={translate("TK/0")} required /></Field>
-        <p>{translate("Periksa data yang telah Anda isi sebelum menyimpan.")}</p>
+        <Field label={translate("NIK (16 digit)")} field="nik" error={mutation.error}><input name="nik" inputMode="numeric" pattern="[0-9]{16}" autoComplete="off" placeholder={person ? translate("Kosongkan bila tidak diubah") : ''} /></Field>
+        <Field label={translate("NPWP")} field="npwp" error={mutation.error}><input name="npwp" inputMode="numeric" autoComplete="off" placeholder={person?.npwp_masked ? translate("Kosongkan bila tidak diubah") : ''} /></Field>
+        <Field label={translate("Nama bank")} field="bank_name" error={mutation.error}><input name="bank_name" defaultValue={person?.bank_name ?? ''} placeholder="BSI, BCA, BRI…" /></Field>
+        <Field label={translate("Nomor rekening")} field="bank_account" error={mutation.error}><input name="bank_account" inputMode="numeric" autoComplete="off" placeholder={person?.bank_account_masked ? translate("Kosongkan bila tidak diubah") : ''} /></Field>
+        <Field label={translate("Atasan langsung")} field="manager_id" error={mutation.error}><select name="manager_id" defaultValue={person?.manager_id ?? ''}><option value="">{translate("— Belum ada —")}</option>
+          {managers.data?.data.filter((item) => item.id !== person?.id).map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></Field>
+        <p className="wide">{translate("Periksa data yang telah Anda isi sebelum menyimpan.")}</p>
         </div>
         {mutation.error && <Failure error={mutation.error} />}
         <div className="actions"><button className="primary" disabled={mutation.isPending}>{step === 3 ? 'Simpan' : 'Lanjut'}</button>{step > 0 && <button type="button" onClick={() => setStep(step - 1)}>{translate("Langkah sebelumnya")}</button>}{onDone ? <button type="button" onClick={onDone}>{translate("Batal")}</button> : <Link className="button" to="/admin/karyawan">{translate("Batal")}</Link>}</div>
@@ -189,4 +200,36 @@ export function Contracts() {
       id: item.id, cells: [employees.data.find((entry) => entry.id === item.employee_id)?.full_name ?? '—', item.type, date(item.start_date), date(item.end_date), item.days_to_end ?? '—', item.warning ?? '—'],
     }))} /></>}</Data>}</Data></section>
   </>
+}
+
+/** Gaji pokok, tunjangan, dan potongan tetap. BPJS dan PPh 21 dihitung mesin, jadi tidak muncul di sini. */
+function PayItems({ person }: { person: Employee }) {
+  const me = useSession()
+  const client = useQueryClient()
+  const components = useQuery({ queryKey: ['components'], queryFn: getComponents })
+  const items = useQuery({ queryKey: ['pay-items', person.id], queryFn: () => getPayItems(person.id) })
+  const save = useMutation({
+    mutationFn: (rows: { component_id: string; amount: number }[]) => savePayItems(person.id, rows),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['pay-items', person.id] }),
+  })
+  const editable = me.role === 'admin_hr'
+  if (components.isPending || items.isPending) return <Loading />
+  if (components.error || items.error) return <Failure error={(components.error ?? items.error)!} retry={() => { void components.refetch(); void items.refetch() }} />
+  const manual = components.data.data.filter((item) => !item.system)
+  const amount = (id: string) => items.data.data.find((item) => item.component_id === id)?.amount ?? 0
+  return <div className="stack"><h3>{translate("Gaji dan potongan tetap")}</h3>
+    <p>{translate("Angka ini dipakai setiap kali payroll dihitung. BPJS dan PPh 21 dihitung otomatis oleh mesin.")}</p>
+    {!items.data.data.length && <p className="contract-banner amber">{translate("Belum ada gaji pokok. Payroll karyawan ini akan bernilai Rp0 sampai diisi.")}</p>}
+    <form className="form-grid" key={items.dataUpdatedAt} onSubmit={(e) => {
+      e.preventDefault()
+      const data = new FormData(e.currentTarget)
+      save.mutate(manual.map((item) => ({ component_id: item.id, amount: Math.max(0, Math.round(Number(data.get(item.id) || 0))) })))
+    }}>
+      {manual.map((item) => <Field key={item.id} label={`${item.name} (${item.kind})`}>
+        <input name={item.id} type="number" min="0" step="1" inputMode="numeric" defaultValue={amount(item.id) || ''} placeholder="0" disabled={!editable} /></Field>)}
+      {save.error && <Failure error={save.error} />}
+      {save.isSuccess && <p role="status" className="wide">{translate("Tersimpan.")}</p>}
+      {editable && <div className="actions"><button className="primary" disabled={save.isPending}>{translate(save.isPending ? 'Menyimpan…' : 'Simpan gaji')}</button></div>}
+    </form>
+  </div>
 }

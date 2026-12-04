@@ -52,7 +52,8 @@ export interface LeaveRequest {
   approver_id: ID | null; decided_at: ISODateTime | null; note: string | null;
 }
 
-export interface PayComponent { id: ID; name: string; kind: 'pendapatan' | 'potongan'; taxable: boolean; recurring: boolean; }
+export interface PayComponent { id: ID; name: string; kind: 'pendapatan' | 'potongan'; taxable: boolean; recurring: boolean;
+  system?: boolean; } // system: dihitung mesin (BPJS, PPh 21), KONTRAK_FASE_1
 export interface PayrollRun {
   id: ID; period: string; // '2026-12'
   status: 'draf' | 'dihitung' | 'ditinjau' | 'dikunci' | 'dibayar';

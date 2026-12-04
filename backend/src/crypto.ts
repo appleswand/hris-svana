@@ -11,10 +11,13 @@ export async function sha256Hex(text: string) {
 export const newToken = () => 'hris_' + b64url(crypto.getRandomValues(new Uint8Array(32)))
 
 /** 100.000 iterasi = batas PBKDF2 di Cloudflare Workers. */
-const PBKDF2_ITERATIONS = 100_000
+// 100.000 = batas atas PBKDF2 di Cloudflare Workers. Paket Workers gratis membatasi CPU 10 ms per permintaan,
+// jadi bila masuk gagal dengan galat 1102, isi variabel PASSWORD_ITERATIONS lebih kecil (min. 10.000) atau pakai paket berbayar.
+// Hash lama tetap bisa diperiksa karena jumlah iterasi ikut tersimpan.
+export const passwordPolicy = { iterations: 100_000 }
 
 /** Hash kata sandi: "pbkdf2$<iterasi>$<salt>$<hash>" (SHA-256, 256 bit). */
-export async function hashPassword(password: string, salt = crypto.getRandomValues(new Uint8Array(16)), iterations = PBKDF2_ITERATIONS) {
+export async function hashPassword(password: string, salt = crypto.getRandomValues(new Uint8Array(16)), iterations = passwordPolicy.iterations) {
   const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits'])
   const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256))
   return `pbkdf2$${iterations}$${b64(salt)}$${b64(bits)}`

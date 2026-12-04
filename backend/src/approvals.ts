@@ -122,7 +122,7 @@ async function finalize(c: Ctx, chain: Row, status: 'disetujui' | 'ditolak', not
     await run(c, 'INSERT INTO loan_installments (loan_id, period, amount) VALUES (?, ?, ?)', chain.request_id, kasbonPeriod(jakartaDate(), locked), loan.principal)
   }
   if (chain.requester_id) {
-    await notify(c, await usersOfEmployees(c, [String(chain.requester_id)]), `${LABEL[type]} ${status}`, String(chain.summary), '/app/pengajuan')
+    await notify(c, await usersOfEmployees(c, [String(chain.requester_id)]), `${LABEL[type]} ${status}`, String(chain.summary), '/app/layanan')
   }
 }
 

@@ -1,5 +1,5 @@
 // Titik masuk Cloudflare Worker: CORS, autentikasi token, pencocokan rute, format error.
-import { sha256Hex } from './crypto.ts'
+import { passwordPolicy, sha256Hex } from './crypto.ts'
 import { API_SCOPES } from './developer.ts'
 import { HttpError, first, json, run } from './http.ts'
 import { assistantRoutes } from './routes/assistant.ts'
@@ -111,6 +111,7 @@ async function handle(req: Request, env: Env, wait?: Ctx['wait']): Promise<Respo
 
 export default {
   async fetch(req: Request, env: Env, exec?: { waitUntil(job: Promise<unknown>): void }): Promise<Response> {
+    if (env.PASSWORD_ITERATIONS) passwordPolicy.iterations = Math.min(100_000, Math.max(10_000, Number(env.PASSWORD_ITERATIONS) || 100_000))
     const headers = cors(env, req)
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers })
     let response: Response
