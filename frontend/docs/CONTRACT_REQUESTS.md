@@ -16,6 +16,6 @@ Tipe v0.1 dipertahankan. Usulan berikut ditandai dengan komentar `TODO kontrak` 
 | Kalender libur | `GET /holidays?year=...` mengembalikan daftar `{ date, name, kind }` bersama metadata. |
 | Atribut komponen gaji | `PATCH /pay-components/:id` menerima `{ taxable, recurring }`. |
 | Laporan | Konfirmasi respons daftar `{ name, amount }` serta kebutuhan unduhan resmi selain CSV yang diekspor dari tabel. |
-| Foto profil | Endpoint unggahan foto profil karyawan dan respons `photo_url`. Saat ini pilihan foto hanya menjadi pratinjau demo. |
+| Foto profil | `POST /employees/:id/photo` menerima gambar multipart dan mengembalikan `Employee` dengan `photo_url` terbaru. Demo menyimpan foto dalam sesi aktif. |
 | Dokumen karyawan | Daftar dokumen dan tautan unduh yang dibatasi hak akses. |
 | Data identitas | Endpoint yang dibatasi untuk mengungkap NIK/NPWP/rekening, jika dibutuhkan. Kontrak saat ini hanya menyediakan nilai tersamar. |

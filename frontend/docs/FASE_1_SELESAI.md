@@ -27,5 +27,17 @@ Gunakan Admin HR untuk mencoba mutasi demo admin dan Karyawan untuk alur ponsel.
 
 - `read-excel-file` membaca spreadsheet XLSX; `@fontsource-variable/plus-jakarta-sans` menyajikan font lokal; `clsx` dan `tailwind-merge` dipakai dalam komponen tombol.
 - Hasil payroll, saldo cuti, keterlambatan, serta verifikasi absensi disajikan dari fixture atau respons API. Posisi relatif terhadap radius di layar absen adalah perkiraan UI.
-- Dokumen karyawan, selfie historis, dan pengungkapan data identitas memerlukan dukungan API. Foto profil pada demo tersedia sebagai pratinjau. Kalender demo hanya berisi contoh.
+- Dokumen karyawan, selfie historis, dan pengungkapan data identitas memerlukan dukungan API. Foto profil demo dapat diganti dalam sesi aktif. Kalender demo hanya berisi contoh.
 - [Permintaan kontrak](CONTRACT_REQUESTS.md) merinci endpoint tambahan, bentuk payload yang perlu dikonfirmasi, dan keputusan sementara.
+
+## Verifikasi
+
+- `npm run lint`, `npm run build`, serta 35 tes Vitest lulus.
+- Chromium memverifikasi masuk sebagai admin dan karyawan, wizard tambah karyawan, rincian slip, serta lebar layar 360 px tanpa overflow horizontal.
+- Pengujian PWA memverifikasi manifest, service worker, muat ulang offline dalam mode demo, antrean jam pulang di IndexedDB, dan pengiriman otomatis setelah perangkat kembali online.
+- Lighthouse pada `/app` memberi skor aksesibilitas dan praktik terbaik 100. Manifest dan antrean offline diverifikasi melalui Chromium.
+
+## Tangkapan layar
+
+- [Dasbor admin](img/admin.png)
+- [Beranda karyawan di 360 px](img/app-360.png)
