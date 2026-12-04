@@ -230,3 +230,6 @@ dialog .actions { margin-top: 16px; }
 .schedule-grid th:first-child { position: sticky; z-index: 1; left: 0; white-space: nowrap; }
 .schedule-grid td { padding: 5px; }
 .schedule-grid td button { width: 100%; }
+.calendar { display: grid; grid-template-columns: repeat(7,minmax(115px,1fr)); overflow: auto; gap: 8px; }
+.calendar > div { border: 1px solid var(--line); border-radius: 10px; min-height: 85px; padding: 8px; align-content: start; }
+.employee-shell .attendance-map { height: 190px; }

@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, CalendarDays, ChevronDown, ChevronRight, ClipboardCheck, Clock3, FileClock, FileText, House, LayoutDashboard, LogOut, MapPin, Menu, Moon, Network, Search, Settings, Sun, UserRound, Users, Wallet } from 'lucide-react'
 import { getMe, roles } from './api/session'
+import { flushPunches } from './api/attendance-queue'
 import { getEmployees } from './api/employees'
 import { getNotifications, readNotification } from './api/notifications'
 import { SessionContext, useSession } from './components/session'
@@ -105,6 +106,25 @@ function Layout({ mobile, logout }: { mobile?: boolean; logout: () => void }) {
   </div>
 }
 
+function AttendanceSync() {
+  const me = useSession()
+  const client = useQueryClient()
+  useEffect(() => {
+    if (me.role !== 'karyawan' || !me.employee_id || typeof indexedDB === 'undefined') return
+    const employee = me.employee_id
+    const sync = () => {
+      if (navigator.onLine) void flushPunches(employee).then(() => {
+        void client.invalidateQueries({ queryKey: ['attendance'] })
+        void client.invalidateQueries({ queryKey: ['pending-punches', employee] })
+      }).catch(() => undefined)
+    }
+    sync()
+    window.addEventListener('online', sync)
+    return () => window.removeEventListener('online', sync)
+  }, [client, me.employee_id, me.role])
+  return null
+}
+
 function Session() {
   const navigate = useNavigate()
   const client = useQueryClient()
@@ -117,7 +137,7 @@ function Session() {
   if (query.error) return <main className="section"><Failure error={query.error} retry={() => void query.refetch()} /><button onClick={logout}>Kembali ke halaman masuk</button></main>
   const me = query.data
   const home = me.role === 'karyawan' ? '/app' : '/admin'
-  return <SessionContext.Provider value={me}><Routes>
+  return <SessionContext.Provider value={me}><AttendanceSync /><Routes>
     <Route path="/admin" element={me.role !== 'karyawan' ? <Layout logout={logout} /> : <Navigate replace to={home} />}>
       <Route index element={<AdminDashboard />} /><Route path="karyawan" element={<Employees />} /><Route path="karyawan/:id" element={<EmployeeDetail />} />
       <Route path="struktur" element={<Organization />} /><Route path="kontrak" element={<Contracts />} /><Route path="lokasi" element={<Locations />} />

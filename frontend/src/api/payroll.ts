@@ -1,6 +1,7 @@
 import { anomalies, components, payroll, payslips, stamp } from '../mocks/data'
 import type { PayrollRun } from '../types'
 import { download, endpoint, list, params, useMock } from './client'
+import { exportCsv } from '../format-csv'
 
 export const getComponents = () => endpoint('/pay-components', () => list(components))
 export const getPayroll = () => endpoint('/payroll-runs', () => list(payroll))
@@ -33,8 +34,12 @@ export const processPayroll = (id: string, action: 'calculate' | 'lock' | 'send-
         status: 'dihitung', total_gross: 137500000, total_net: 133750000, total_pph21: 1875000,
         total_bpjs_company: 5850000, total_bpjs_employee: 1875000,
       })
+      if (!payslips.some((slip) => slip.run_id === id)) {
+        const demoSlips = payslips.filter((slip) => slip.run_id === payroll.find((entry) => entry.period === '2026-11')?.id)
+        payslips.push(...demoSlips.map((slip) => ({ ...slip, id: crypto.randomUUID(), run_id: id, period: run.period })))
+      }
     }
-    if (action === 'lock' && run.status === 'dihitung' && !run.anomalies_count) {
+    if (action === 'lock' && ['dihitung', 'ditinjau'].includes(run.status) && !anomalies.some((item) => item.run_id === id && item.severity === 'kritis' && !item.resolved)) {
       run.status = 'dikunci'
       run.locked_at = stamp
     }
@@ -43,15 +48,19 @@ export const processPayroll = (id: string, action: 'calculate' | 'lock' | 'send-
 
 export const getRunPayslips = (id: string) => endpoint(`/payroll-runs/${id}/payslips`, () => list(payslips.filter((item) => item.run_id === id)))
 export const getMyPayslips = (employeeId: string, period?: string) =>
-  endpoint(`/payslips/me${params({ period })}`, () => list(payslips.filter((item) => item.employee_id === employeeId && (!period || item.period === period))))
+  endpoint(`/payslips/me${params({ period })}`, () => list(payslips.filter((item) => item.employee_id === employeeId && (!period || item.period === period) && payroll.some((run) => run.id === item.run_id && (run.status === 'dibayar' || run.status === 'dikunci')))))
 export const getPayslip = (id: string) => endpoint(`/payslips/${id}`, () => {
   const item = payslips.find((slip) => slip.id === id)
   if (!item) throw new Error('Slip gaji tidak ditemukan.')
   return item
 })
-export const getBankFile = (id: string) => useMock
-  ? Promise.reject(new Error('Berkas bank tersedia saat API organisasi tersambung.'))
-  : download(`/payroll-runs/${id}/bank-file`, 'transfer-bank.csv')
+export async function getBankFile(id: string) {
+  if (!useMock) return download(`/payroll-runs/${id}/bank-file`, 'transfer-bank.csv')
+  const run = payroll.find((item) => item.id === id)
+  if (!run || !['dikunci', 'dibayar'].includes(run.status)) throw new Error('Kunci periode sebelum mengunduh berkas.')
+  exportCsv(['Periode', 'ID karyawan', 'Jumlah'], payslips.filter((item) => item.run_id === id)
+    .map((item) => [item.period, item.employee_id, String(item.net)]), 'transfer-bank-demo.csv')
+}
 export const getReport = (kind: 'pph21' | 'bpjs', period: string) => endpoint(
   `/reports/${kind}${params({ period })}`,
   () => {
@@ -61,3 +70,11 @@ export const getReport = (kind: 'pph21' | 'bpjs', period: string) => endpoint(
     ] : [])
   },
 )
+
+// TODO kontrak
+export const updatePayComponent = (id: string, input: { taxable: boolean; recurring: boolean }) =>
+  endpoint(`/pay-components/${id}`, () => {
+    const item = components.find((component) => component.id === id)
+    if (!item) throw new Error('Komponen gaji tidak ditemukan.')
+    return Object.assign(item, input)
+  }, 'PATCH', input)

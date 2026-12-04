@@ -13,6 +13,6 @@ export function getMe() {
     const role = localStorage.getItem('hris_token')?.replace(/^demo:/, '') as Role
     if (!Object.hasOwn(demoProfiles, role)) throw new Error('Silakan masuk untuk melanjutkan.')
     const employee = employees[demoProfiles[role]]
-    return { user_id: uuid(900 + demoProfiles[role]), employee_id: employee.id, full_name: employee.full_name, role, company }
+    return { user_id: uuid(900 + demoProfiles[role]), employee_id: employee.id, full_name: employee.full_name, role, company: { ...company } }
   })
 }

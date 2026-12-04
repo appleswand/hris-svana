@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Camera, LogIn, LogOut } from 'lucide-react'
 import { decideCorrection, getAttendance, requestCorrection } from '../api/attendance'
@@ -9,6 +9,7 @@ import { useSession } from '../components/session'
 import { Badge, Data, Failure, Field, Heading, Table } from '../components/ui'
 import { date, localToday, time } from '../format'
 import { LocationMap } from './Schedule'
+import { AttendanceMap } from '../components/AttendanceMap'
 
 export function Attendance({ employeeView = false }: { employeeView?: boolean }) {
   const me = useSession()
@@ -24,37 +25,40 @@ export function Attendance({ employeeView = false }: { employeeView?: boolean })
   const [locating, setLocating] = useState(false)
   const [detail, setDetail] = useState('')
   const [month, setMonth] = useState('')
+  const [filterPerson, setFilterPerson] = useState('')
+  const [showMap, setShowMap] = useState(false)
+  const [distance, setDistance] = useState<number>()
   const form = useRef<HTMLFormElement>(null)
-  const employee_id = employeeView ? me.employee_id ?? '' : undefined
+  const employee_id = employeeView ? me.employee_id ?? '' : filterPerson || undefined
   const query = useQuery({ queryKey: ['attendance', employee_id, from, to, status],
     queryFn: () => getAttendance({ from, to, status, employee_id }), enabled: !employeeView || !!employee_id })
   const people = useQuery({ queryKey: ['employees'], queryFn: () => getEmployees(), enabled: !employeeView })
-  const profile = useQuery({ queryKey: ['employee', employee_id], queryFn: () => getEmployee(employee_id!), enabled: !!employee_id })
+  const profile = useQuery({ queryKey: ['employee', employee_id], queryFn: () => getEmployee(employee_id!), enabled: employeeView && !!employee_id })
   const locations = useQuery({ queryKey: ['locations'], queryFn: getLocations, enabled: !!coords })
   const office = locations.data?.data.find((item) => item.id === profile.data?.work_location_id)
-  const active = !!employee_id && typeof indexedDB !== 'undefined'
+  const active = employeeView && !!employee_id && typeof indexedDB !== 'undefined'
   const queue = useQuery({ queryKey: ['pending-punches', employee_id], queryFn: () => pendingPunches(employee_id!), enabled: active, networkMode: 'always' })
   const currentQuery = useQuery({
-    queryKey: ['attendance', employee_id, today], queryFn: () => getAttendance({ employee_id, from: today, to: today }), enabled: !!employee_id,
+    queryKey: ['attendance', employee_id, today], queryFn: () => getAttendance({ employee_id, from: today, to: today }), enabled: employeeView && !!employee_id,
   })
-  useEffect(() => {
-    if (!active || !employee_id) return
-    const sync = () => {
-      if (navigator.onLine) void flushPunches(employee_id).then(() => {
-        void client.invalidateQueries({ queryKey: ['attendance'] })
-        void client.invalidateQueries({ queryKey: ['pending-punches', employee_id] })
-      }).catch(() => undefined)
-    }
-    sync()
-    window.addEventListener('online', sync)
-    return () => window.removeEventListener('online', sync)
-  }, [active, client, employee_id])
+  const mapPoints = useMemo(() => (query.data?.data ?? []).flatMap((item) =>
+    item.check_in_lat == null || item.check_in_lng == null ? [] : [{
+      lat: item.check_in_lat, lng: item.check_in_lng,
+      name: people.data?.data.find((person) => person.id === item.employee_id)?.full_name ?? 'Titik absen',
+    }]
+  ), [people.data, query.data])
+  const position = useMemo(() => coords ? [{ lat: coords.latitude, lng: coords.longitude, name: 'Lokasi Anda' }] : [], [coords])
   function locate() {
     setShowCheckIn(true)
     setGpsError(undefined)
+    setDistance(undefined)
     if (!navigator.geolocation) return setGpsError(new Error('Pencatatan lokasi tidak didukung perangkat ini.'))
     setLocating(true)
-    navigator.geolocation.getCurrentPosition(({ coords }) => { setCoords(coords); setLocating(false) }, () => {
+    navigator.geolocation.getCurrentPosition(({ coords }) => { setCoords(coords); setLocating(false)
+      void Promise.all([getLocations(), employee_id ? getEmployee(employee_id) : undefined, import('leaflet')]).then(([sites, person, L]) => {
+        const office = sites.data.find((item) => item.id === person?.work_location_id)
+        if (office) setDistance(L.latLng(office.lat, office.lng).distanceTo([coords.latitude, coords.longitude]))
+      }).catch(() => undefined) }, () => {
       setGpsError(new Error('Lokasi tidak tersedia. Izinkan akses lokasi lalu coba lagi.')); setLocating(false)
     }, { timeout: 12000, enableHighAccuracy: true })
   }
@@ -118,8 +122,9 @@ export function Attendance({ employeeView = false }: { employeeView?: boolean })
       {gpsError && <Failure error={gpsError} retry={locate} />}
       {locating && <p role="status">Mencari lokasi Anda…</p>}
       {coords && <><p>Lokasi Anda tercatat. Radius kerja dan hasil pemeriksaan ditetapkan oleh API.</p>
-        <LocationMap location={{ id: 'current', name: 'Lokasi Anda', address: '', lat: coords.latitude, lng: coords.longitude, radius_m: 8 }} />
+        <AttendanceMap points={position} office={office} />
         {office && <p>{office.name} · Radius {office.radius_m} m</p>}
+        {office && distance !== undefined && <p className={`badge ${distance <= office.radius_m ? 'green' : 'amber'}`}>{distance <= office.radius_m ? 'Perkiraan di dalam radius' : 'Perkiraan di luar radius'}</p>}
       </>}
       {showCheckIn && coords && <form ref={form} className="stack" onSubmit={(e) => { e.preventDefault(); punch.mutate('in') }}>
         <Field label="Foto wajah"><input type="file" name="selfie" accept="image/*" capture="user" required /></Field>
@@ -144,8 +149,11 @@ export function Attendance({ employeeView = false }: { employeeView?: boolean })
         }} /></Field>
         <Field label="Dari tanggal"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
         <Field label="Sampai tanggal"><input type="date" min={from || undefined} value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+        {!employeeView && <Field label="Karyawan"><select value={filterPerson} onChange={(e) => setFilterPerson(e.target.value)}><option value="">Semua karyawan</option>{people.data?.data.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</select></Field>}
         {!employeeView && <Field label="Status"><select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Semua status</option>{['hadir','terlambat','alpa','cuti','izin','sakit','libur'].map((value) => <option key={value}>{value}</option>)}</select></Field>}
       </div>
+      {!employeeView && <div className="actions"><button onClick={() => setShowMap(!showMap)}>{showMap ? 'Sembunyikan peta' : 'Lihat peta kehadiran'}</button></div>}
+      {showMap && <Data query={query}>{() => mapPoints.length ? <AttendanceMap points={mapPoints} /> : <p>Belum ada koordinat pada periode ini.</p>}</Data>}
       {edit.error && <Failure error={edit.error} />}
       {correction && <form className="stack" onSubmit={submitCorrection}>
         <Field label="Alasan koreksi" field="reason" error={edit.error}><textarea name="reason" required /></Field>

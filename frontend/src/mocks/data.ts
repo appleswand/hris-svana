@@ -51,13 +51,16 @@ export const attendance: AttendanceRecord[] = employees.slice(0, 24).map(({ id, 
   id: uuid(401 + i), employee_id: id, date: today, shift_id: shifts[0].id,
   check_in_at: status === 'cuti' ? null : i === 0 ? '2026-12-04T07:55:00+07:00' : stamp,
   check_out_at: null, check_in_method: status === 'cuti' ? null : 'gps_selfie',
-  check_in_lat: null, check_in_lng: null, in_geofence: null, face_match: null,
+  check_in_lat: status === 'cuti' ? null : locations[i % 2].lat,
+  check_in_lng: status === 'cuti' ? null : locations[i % 2].lng,
+  in_geofence: status === 'cuti' ? null : true, face_match: status === 'cuti' ? null : 'lulus',
   late_minutes: i === 1 ? 5 : 0, status: status === 'cuti' ? 'cuti' : i === 1 ? 'terlambat' : 'hadir',
   correction_status: i === 1 ? 'diajukan' : null,
 }))
 export const leaveTypes: LeaveType[] = [
   { id: uuid(501), name: 'Cuti tahunan', requires_attachment: false },
-  { id: uuid(502), name: 'Cuti sakit', requires_attachment: true },
+  { id: uuid(502), name: 'Sakit', requires_attachment: true },
+  { id: uuid(503), name: 'Izin pribadi', requires_attachment: false },
 ]
 export const leaveBalances: LeaveBalance[] = employees.map(({ id }) => ({
   employee_id: id, leave_type_id: leaveTypes[0].id, year: 2026, entitled: 12, used: 4, remaining: 8,
@@ -83,7 +86,7 @@ export const payslips: Payslip[] = employees.map(({ id }, i) => ({
   lines: [
     { component_id: uuid(601), name: 'Gaji pokok', kind: 'pendapatan', amount: 5500000, explanation: 'Pendapatan tetap' },
     { component_id: uuid(602), name: 'PPh 21', kind: 'potongan', amount: 75000, explanation: 'Potongan pajak periode ini' },
-  ], pdf_url: null,
+  ], pdf_url: '/demo-slip.pdf',
 }))
 export const notifications: Notification[] = [
   { id: uuid(801), title: 'Slip gaji November tersedia', body: 'Anda dapat melihat slip gaji di menu Slip gaji.', link: '/app/slip-gaji', read: false, created_at: stamp },

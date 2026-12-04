@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getContracts, getEmployee, getEmployees, getPositions, getUnits } from '../api/employees'
+import { getHolidays, saveCompany } from '../api/company'
 import { getLeaveTypes } from '../api/leave'
 import { useSession } from '../components/session'
-import { Data, Empty, Field, Heading, MaskedText, Table, initials } from '../components/ui'
+import { Badge, Data, Empty, Failure, Field, Heading, MaskedText, Table, initials } from '../components/ui'
 import { date } from '../format'
 
 export function Organization() {
@@ -31,12 +32,31 @@ export function CompanySettings() {
   const me = useSession()
   const types = useQuery({ queryKey: ['leave-types'], queryFn: getLeaveTypes })
   const [year, setYear] = useState('2026')
-  return <><Heading title="Pengaturan perusahaan" /><section className="panel section"><h2>Profil perusahaan</h2>
+  const [editing, setEditing] = useState(false)
+  const client = useQueryClient()
+  const holidays = useQuery({ queryKey: ['holidays', year], queryFn: () => getHolidays(year) })
+  const save = useMutation({ mutationFn: saveCompany, onSuccess: async () => {
+    setEditing(false)
+    await Promise.all([client.invalidateQueries({ queryKey: ['session'] }), client.invalidateQueries({ queryKey: ['dashboard'] })])
+  } })
+  return <><Heading title="Pengaturan perusahaan" /><section className="panel section"><div className="section-head"><h2>Profil perusahaan</h2>
+    {me.role === 'admin_hr' && <button onClick={() => setEditing(!editing)}>{editing ? 'Batal' : 'Ubah profil'}</button>}</div>
+    {editing && <form className="form-grid" onSubmit={(e) => {
+      e.preventDefault()
+      const data = new FormData(e.currentTarget)
+      save.mutate({ name: String(data.get('name')), payroll_cutoff_day: Number(data.get('payroll_cutoff_day')) })
+    }}>
+      <Field label="Nama perusahaan" field="name" error={save.error}><input name="name" defaultValue={me.company.name} required /></Field>
+      <Field label="Tanggal tutup payroll" field="payroll_cutoff_day" error={save.error}><input name="payroll_cutoff_day" type="number" min="1" max="31" defaultValue={me.company.payroll_cutoff_day} required /></Field>
+      {save.error && <Failure error={save.error} />}
+      <div className="actions"><button className="primary" disabled={save.isPending}>Simpan</button></div>
+    </form>}
     <dl className="summary"><div><dt>Nama</dt><dd>{me.company.name}</dd></div><div><dt>NPWP</dt><dd><MaskedText value={me.company.npwp_masked} /></dd></div>
       <div><dt>Zona waktu</dt><dd>{me.company.timezone}</dd></div><div><dt>Tanggal tutup payroll</dt><dd>{me.company.payroll_cutoff_day}</dd></div></dl>
   </section>
     <section className="panel section"><h2>Kalender libur</h2><Field label="Tahun"><select value={year} onChange={(e) => setYear(e.target.value)}><option>2026</option><option>2027</option></select></Field>
-      <Empty title={`Belum ada kalender libur ${year}`} description="Kalender resmi akan tampil setelah tersedia di API organisasi." />
+      {import.meta.env.VITE_USE_MOCK !== 'false' && <p>Contoh kalender untuk demo.</p>}
+      <Data query={holidays}>{({ data }) => <Table headings={['Tanggal','Nama','Jenis']} empty={`Belum ada kalender libur ${year}`} rows={data.map((item) => ({ id: item.date, cells: [date(item.date), item.name, <Badge value={item.kind} />] }))} />}</Data>
     </section>
     <section className="panel section"><h2>Jenis cuti</h2><Data query={types}>{({ data }) => <Table headings={['Jenis','Lampiran wajib']} rows={data.map((item) => ({ id: item.id, cells: [item.name, item.requires_attachment ? 'Ya' : 'Tidak'] }))} />}</Data></section>
   </>

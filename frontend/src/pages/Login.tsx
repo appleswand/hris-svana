@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Button } from '../components/ui/button'
 import { ArrowRight, Building2, CalendarDays, ShieldCheck, Users } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -33,7 +34,7 @@ export function Login({ onLogin }: { onLogin: (token: string) => void }) {
           : <><Field label="Token akses"><input {...register('token')} type={show ? 'text' : 'password'} autoComplete="off" required /></Field>
             <button type="button" onClick={() => setShow(!show)}>{show ? 'Sembunyikan token' : 'Tampilkan token'}</button>
             {formState.errors.token && <p className="field-error" role="alert">{formState.errors.token.message}</p>}</>}
-        <button className="primary" type="submit">Masuk <ArrowRight size={18} /></button>
+        <Button type="submit">Masuk <ArrowRight size={18} /></Button>
       </form>
     </div></section>
   </main>

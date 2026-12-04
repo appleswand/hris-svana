@@ -26,9 +26,9 @@ export function createLeave(input: LeaveInput, employeeId: string, attachment?: 
 }
 
 const decisions = { approve: 'disetujui', reject: 'ditolak', cancel: 'dibatalkan' } as const
-export const decideLeave = (id: string, action: keyof typeof decisions, userId: string) =>
+export const decideLeave = (id: string, action: keyof typeof decisions, userId: string, note?: string) =>
   endpoint(`/leave-requests/${id}/${action}`, () => {
     const request = leaves.find((item) => item.id === id && item.status === 'menunggu')
     if (!request) throw new Error('Pengajuan sudah diproses atau tidak ditemukan.')
-    return Object.assign(request, { status: decisions[action], approver_id: action === 'cancel' ? null : userId, decided_at: stamp })
-  }, 'POST')
+    return Object.assign(request, { status: decisions[action], approver_id: action === 'cancel' ? null : userId, decided_at: stamp, note: note || null })
+  }, 'POST', note ? { note } : undefined) // TODO kontrak

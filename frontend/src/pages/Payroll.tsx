@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { createPayroll, getAnomalies, getBankFile, getComponents, getMyPayslips, getPayroll, getPayslip, getReport, getRunPayslips, processPayroll, resolveAnomaly } from '../api/payroll'
+import { createPayroll, getAnomalies, getBankFile, getComponents, getMyPayslips, getPayroll, getPayslip, getReport, getRunPayslips, processPayroll, resolveAnomaly, updatePayComponent } from '../api/payroll'
 import { getEmployees } from '../api/employees'
 import { useSession } from '../components/session'
 import { Badge, ConfirmDialog, Data, Empty, Failure, Field, Heading, Table, exportCsv } from '../components/ui'
@@ -83,14 +83,18 @@ function PayrollRunPanel({ run, edit }: { run: PayrollRun; edit: boolean }) {
 export function PayComponents() {
   const me = useSession()
   const query = useQuery({ queryKey: ['components'], queryFn: getComponents })
-  const [changes, setChanges] = useState<Record<string, { taxable: boolean; recurring: boolean }>>({})
+  const client = useQueryClient()
+  const update = useMutation({
+    mutationFn: ({ id, input }: { id: string; input: { taxable: boolean; recurring: boolean } }) => updatePayComponent(id, input),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['components'] }),
+  })
   return <><Heading title="Komponen gaji" description="Atribut pendapatan dan potongan." />
-    <section className="panel section"><Data query={query}>{({ data }) => <Table headings={['Komponen','Jenis','Kena pajak','Berulang']} rows={data.map((item) => ({
+    <section className="panel section">{update.error && <Failure error={update.error} />}<Data query={query}>{({ data }) => <Table headings={['Komponen','Jenis','Kena pajak','Berulang']} rows={data.map((item) => ({
       id: item.id, cells: [item.name, <Badge value={item.kind} />, ...(['taxable','recurring'] as const).map((key) => {
-        const value = changes[item.id]?.[key] ?? item[key]
-        return me.role === 'admin_hr' && import.meta.env.VITE_USE_MOCK !== 'false'
-          ? <label className="check"><input type="checkbox" checked={value} onChange={(e) => setChanges({
-            ...changes, [item.id]: { taxable: changes[item.id]?.taxable ?? item.taxable, recurring: changes[item.id]?.recurring ?? item.recurring, [key]: e.target.checked },
+        const value = item[key]
+        return me.role === 'admin_hr'
+          ? <label className="check"><input type="checkbox" disabled={update.isPending} checked={value} onChange={(e) => update.mutate({
+            id: item.id, input: { taxable: item.taxable, recurring: item.recurring, [key]: e.target.checked },
           })} />{value ? 'Ya' : 'Tidak'}</label> : value ? 'Ya' : 'Tidak'
       })],
     }))} />}</Data></section>
