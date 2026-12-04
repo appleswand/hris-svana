@@ -1,5 +1,6 @@
 // Data karyawan, impor Excel, foto, data gaji per karyawan, kontrak.
 import { encrypt, mask } from '../crypto.ts'
+import { emit } from '../developer.ts'
 import { ADMIN, all, body, fail, first, form, isAdmin, json, list, query, required, run, stmt } from '../http.ts'
 import { contractWarning, daysBetween, isDate, jakartaDate } from '../rules/time.ts'
 import { parsePtkp } from '../rules/tax.ts'
@@ -10,19 +11,49 @@ import type { Ctx, Route, Row } from '../types.ts'
 const STATUSES = ['aktif', 'cuti', 'resign', 'phk']
 const TYPES = ['PKWTT', 'PKWT', 'harian', 'magang', 'relawan']
 const PLAIN = ['employee_no', 'full_name', 'email', 'phone_wa', 'gender', 'birth_date', 'join_date', 'status', 'employment_type',
-  'org_unit_id', 'position_id', 'work_location_id', 'ptkp_status', 'manager_id', 'bank_name']
+  'org_unit_id', 'position_id', 'work_location_id', 'ptkp_status', 'manager_id', 'bank_name', 'entity_id']
 const SECRET = ['nik', 'npwp', 'bank_account']
 export const IMPORT_COLUMNS = ['employee_no', 'full_name', 'email', 'phone_wa', 'gender', 'birth_date', 'join_date', 'status',
   'employment_type', 'org_unit_id', 'position_id', 'work_location_id', 'ptkp_status']
 
+/** Field yang bisa diatur per peran (Peran dan izin) → kunci di respons Employee. */
+export const RULE_FIELDS: Record<string, string[]> = {
+  email: ['email'], phone_wa: ['phone_wa'], bank_account: ['bank_name', 'bank_account_masked'], nik: ['nik_masked'], npwp: ['npwp_masked'],
+}
+const NULLABLE = new Set(['email', 'bank_name', 'bank_account_masked', 'npwp_masked'])
+const rulesCache = new WeakMap<Ctx, Promise<[string, string][]>>()
+
+function fieldRules(c: Ctx) {
+  let rules = rulesCache.get(c)
+  if (!rules) {
+    rules = all(c, "SELECT field, access FROM role_field_rules WHERE company_id = ? AND role = ? AND entity = 'employee'", c.user.company_id, c.user.role)
+      .then((rows) => rows.map((r) => [String(r.field), String(r.access)] as [string, string]))
+    rulesCache.set(c, rules)
+  }
+  return rules
+}
+
+const blur = (value: unknown) => typeof value !== 'string' || !value || value.includes('*') ? value
+  : value.includes('@') ? value[0] + '***' + value.slice(value.indexOf('@')) : mask(value)
+
 export async function employeeRow(c: Ctx, row: Row) {
-  return {
+  const out: Row = {
+    entity_id: row.entity_id ?? row.company_id,
     id: row.id, employee_no: row.employee_no, full_name: row.full_name, photo_url: await signedUrl(c, row.photo_key),
     email: row.email ?? null, phone_wa: row.phone_wa, nik_masked: row.nik_masked, npwp_masked: row.npwp_masked ?? null,
     gender: row.gender, birth_date: row.birth_date, join_date: row.join_date, status: row.status, employment_type: row.employment_type,
     org_unit_id: row.org_unit_id, position_id: row.position_id, manager_id: row.manager_id ?? null, work_location_id: row.work_location_id,
     ptkp_status: row.ptkp_status, bank_name: row.bank_name ?? null, bank_account_masked: row.bank_account_masked ?? null,
   }
+  // Data milik sendiri selalu utuh (hak akses subjek data); selain itu ikuti aturan field peran.
+  if (row.id === c.user.employee_id) return out
+  for (const [field, access] of await fieldRules(c)) {
+    for (const key of RULE_FIELDS[field] ?? []) {
+      if (access === 'sembunyi') out[key] = NULLABLE.has(key) ? null : ''
+      else if (access === 'tersamar' && key !== 'bank_name') out[key] = blur(out[key])
+    }
+  }
+  return out
 }
 
 /** Periksa isian karyawan. Mengembalikan pesan per kolom; kosong berarti valid. */
@@ -47,6 +78,7 @@ async function validate(c: Ctx, data: Row, partial: boolean, selfId?: string) {
   }
   if (has('work_location_id') && !await first(c, 'SELECT id FROM work_locations WHERE id = ? AND company_id = ?', data.work_location_id, company)) issues.work_location_id = 'Lokasi kerja tidak ditemukan.'
   if (has('manager_id') && (data.manager_id === selfId || !await first(c, 'SELECT id FROM employees WHERE id = ? AND company_id = ?', data.manager_id, company))) issues.manager_id = 'Atasan tidak valid.'
+  if (has('entity_id') && !await first(c, 'SELECT id FROM entities WHERE id = ? AND company_id = ?', data.entity_id, company)) issues.entity_id = 'Entitas tidak ditemukan.'
   if (has('employee_no') && await first(c, 'SELECT id FROM employees WHERE company_id = ? AND employee_no = ? AND id IS NOT ?', company, data.employee_no, selfId ?? null)) issues.employee_no = 'Nomor karyawan sudah dipakai.'
   return issues
 }
@@ -66,7 +98,7 @@ async function columns(c: Ctx, data: Row) {
 
 async function insertEmployee(c: Ctx, data: Row) {
   const id = crypto.randomUUID()
-  const values = { id, company_id: c.user.company_id, created_at: now(), status: 'aktif', ptkp_status: 'TK/0', phone_wa: '', nik_masked: '', ...await columns(c, data) }
+  const values = { id, company_id: c.user.company_id, entity_id: c.user.company_id, created_at: now(), status: 'aktif', ptkp_status: 'TK/0', phone_wa: '', nik_masked: '', ...await columns(c, data) }
   const keys = Object.keys(values)
   return { id, statement: stmt(c, `INSERT INTO employees (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`, ...Object.values(values)) }
 }
@@ -86,12 +118,16 @@ export const employeeRoutes: Route[] = [
     async handler(c) {
       const scope = employeeScope(c)
       const search = query(c, 'search')
+      const entity = query(c, 'entity_id') === 'all' ? null : query(c, 'entity_id') ?? null
       const rows = await all(c, `SELECT e.* FROM employees e WHERE e.company_id = ? AND ${scope.sql}
-        AND (? IS NULL OR e.org_unit_id = ?) AND (? IS NULL OR e.status = ?)
+        AND (? IS NULL OR e.org_unit_id = ?) AND (? IS NULL OR e.status = ?) AND (? IS NULL OR e.employment_type = ?)
+        AND (? IS NULL OR COALESCE(e.entity_id, e.company_id) = ?)
         AND (? IS NULL OR lower(e.full_name || ' ' || e.employee_no) LIKE ?) ORDER BY e.full_name`,
         c.user.company_id, ...scope.args, query(c, 'org_unit_id') ?? null, query(c, 'org_unit_id') ?? null,
-        query(c, 'status') ?? null, query(c, 'status') ?? null, search ?? null, `%${(search ?? '').toLowerCase()}%`)
-      return list(c, await Promise.all(rows.map((row) => employeeRow(c, row))))
+        query(c, 'status') ?? null, query(c, 'status') ?? null, query(c, 'employment_type') ?? null, query(c, 'employment_type') ?? null,
+        entity, entity, search ?? null, `%${(search ?? '').toLowerCase()}%`)
+      const page = list(c, rows)
+      return { ...page, data: await Promise.all(page.data.map((row) => employeeRow(c, row))) }
     },
   },
   { method: 'GET', path: '/employees/:id', handler: async (c) => employeeRow(c, await loadEmployee(c, c.params.id)) },
@@ -116,6 +152,7 @@ export const employeeRoutes: Route[] = [
       const values = await columns(c, data)
       const keys = Object.keys(values)
       if (keys.length) await run(c, `UPDATE employees SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...Object.values(values), c.params.id)
+      if (keys.length) await emit(c, 'employee.updated', { employee_id: c.params.id })
       return employeeRow(c, (await first(c, 'SELECT * FROM employees WHERE id = ?', c.params.id))!)
     },
   },

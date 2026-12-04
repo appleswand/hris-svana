@@ -27,7 +27,7 @@ export interface Env {
 
 export type Row = Record<string, unknown>
 export type Role = 'karyawan' | 'manajer' | 'admin_hr' | 'owner'
-export interface User { id: string; company_id: string; employee_id: string | null; role: Role; full_name: string }
+export interface User { id: string; company_id: string; employee_id: string | null; role: Role; full_name: string; /** Hanya kunci API. */ scopes?: string[] }
 
 export interface Ctx {
   env: Env
@@ -35,6 +35,8 @@ export interface Ctx {
   url: URL
   params: Record<string, string>
   user: User
+  /** Pekerjaan latar setelah respons (ExecutionContext.waitUntil); tidak ada saat tes. */
+  wait?: (job: Promise<unknown>) => void
 }
 
 export interface Route {

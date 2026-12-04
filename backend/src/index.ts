@@ -1,11 +1,14 @@
 // Titik masuk Cloudflare Worker: CORS, autentikasi token, pencocokan rute, format error.
 import { sha256Hex } from './crypto.ts'
-import { HttpError, json } from './http.ts'
+import { API_SCOPES } from './developer.ts'
+import { HttpError, first, json, run } from './http.ts'
 import { assistantRoutes } from './routes/assistant.ts'
 import { coreRoutes } from './routes/core.ts'
 import { employeeRoutes } from './routes/employees.ts'
 import { engagementRoutes } from './routes/engagement.ts'
 import { featureRoutes } from './routes/features.ts'
+import { enterpriseRoutes } from './routes/enterprise.ts'
+import { governanceRoutes } from './routes/governance.ts'
 import { growthRoutes } from './routes/growth.ts'
 import { exportFile, peopleRoutes } from './routes/people.ts'
 import { payrollRoutes } from './routes/payroll.ts'
@@ -17,7 +20,7 @@ import type { Ctx, Env, Route, User } from './types.ts'
 const PREFIX = '/api/v1'
 
 const compiled = [...coreRoutes, ...employeeRoutes, ...timeRoutes, ...payrollRoutes, ...requestRoutes, ...peopleRoutes,
-  ...assistantRoutes, ...growthRoutes, ...engagementRoutes, ...featureRoutes].map((route) => ({
+  ...assistantRoutes, ...growthRoutes, ...engagementRoutes, ...featureRoutes, ...enterpriseRoutes, ...governanceRoutes].map((route) => ({
   route,
   pattern: new RegExp('^' + route.path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'),
 }))
@@ -36,16 +39,40 @@ function cors(env: Env, req: Request): Record<string, string> {
 }
 
 async function authenticate(env: Env, req: Request): Promise<User | null> {
-  const token = req.headers.get('Authorization')?.match(/^Bearer (hris_[\w-]+)$/)?.[1]
+  const token = req.headers.get('Authorization')?.match(/^Bearer ((?:hris|sv)_[\w-]+)$/)?.[1]
   if (!token) return null
   const hash = await sha256Hex(token)
+  if (token.startsWith('sv_')) {
+    const key = await env.DB.prepare('SELECT * FROM api_keys WHERE key_hash = ? AND revoked_at IS NULL').bind(hash).first<Record<string, string>>()
+    if (!key) return null
+    await env.DB.prepare('UPDATE api_keys SET last_used_at = ? WHERE id = ?').bind(now(), key.id).run()
+    return { id: key.id, company_id: key.company_id, employee_id: null, role: 'admin_hr', full_name: `Kunci API ${key.name}`, scopes: JSON.parse(key.scopes_json) }
+  }
   const user = await env.DB.prepare(`SELECT u.id, u.company_id, u.employee_id, u.role, u.full_name, t.id token_id FROM api_tokens t
     JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.revoked_at IS NULL AND u.active = 1`).bind(hash).first<User & { token_id: string }>()
   if (user) await env.DB.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').bind(now(), user.token_id).run()
   return user
 }
 
-async function handle(req: Request, env: Env): Promise<Response> {
+// Dicatat sebagai audit: setiap perubahan oleh pengguna masuk, kecuali yang anonim/publik dan yang hanya menghitung.
+const NO_AUDIT = new Set(['/assistant/messages', '/wallet/ewa/quotes', '/simulations/preview', '/notifications/:id/read'])
+
+async function audit(c: Ctx, route: Route, result: unknown) {
+  const segments = route.path.split('/').filter((s) => s && s !== 'draft')
+  const last = segments.at(-1)!
+  const action = c.req.method === 'DELETE' ? 'hapus' : c.req.method === 'POST' ? (segments.length > 1 && !last.startsWith(':') ? last : 'buat') : 'ubah'
+  let id = c.params.id ?? c.params.employee_id ?? ''
+  if (!id) {
+    const data = result instanceof Response ? await result.clone().json().catch(() => null) : result
+    id = typeof (data as { id?: unknown } | null)?.id === 'string' ? (data as { id: string }).id : ''
+  }
+  const org = segments[0] === 'employees' && id ? (await first(c, 'SELECT COALESCE(entity_id, company_id) e FROM employees WHERE id = ?', id))?.e ?? null : null
+  await run(c, `INSERT INTO audit_logs (id, company_id, at, actor_id, actor_name, action, entity, entity_id, org_entity_id, ip, summary)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, crypto.randomUUID(), c.user.company_id, now(), c.user.id, c.user.full_name, action, segments[0], id, org,
+  c.req.headers.get('CF-Connecting-IP') ?? '', `${c.req.method} ${route.path}`)
+}
+
+async function handle(req: Request, env: Env, wait?: Ctx['wait']): Promise<Response> {
   const url = new URL(req.url)
   if (!url.pathname.startsWith(PREFIX)) return json({ error: { code: 'tidak_ditemukan', message: 'Alamat tidak dikenal.' } }, 404)
   const path = url.pathname.slice(PREFIX.length) || '/'
@@ -62,21 +89,27 @@ async function handle(req: Request, env: Env): Promise<Response> {
   const { route, pattern } = match
   const user = route.public ? null : await authenticate(env, req)
   if (!route.public && !route.optionalAuth && !user) return json({ error: { code: 'tidak_berwenang', message: 'Sesi tidak berlaku. Silakan masuk kembali.' } }, 401)
+  if (user?.scopes && !(req.method === 'GET' && user.scopes.some((s) => API_SCOPES[s]?.test(path)))) {
+    return json({ error: { code: 'di_luar_cakupan_kunci', message: 'Kunci API ini tidak punya akses ke alamat tersebut.' } }, 403)
+  }
   if (route.roles && (!user || !route.roles.includes(user.role))) return json({ error: { code: 'dilarang', message: 'Anda tidak punya akses ke fitur ini.' } }, 403)
 
   const params = Object.fromEntries(Object.entries(pattern.exec(path)!.groups ?? {}).map(([k, v]) => [k, decodeURIComponent(v)]))
-  const ctx: Ctx = { env, req, url, params, user: user! }
+  const ctx: Ctx = { env, req, url, params, user: user!, wait }
   const result = await route.handler(ctx)
+  if (req.method !== 'GET' && user && !route.public && !route.optionalAuth && !NO_AUDIT.has(route.path)) {
+    await audit(ctx, route, result).catch((error) => console.error('audit', error))
+  }
   return result instanceof Response ? result : json(result)
 }
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, exec?: { waitUntil(job: Promise<unknown>): void }): Promise<Response> {
     const headers = cors(env, req)
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers })
     let response: Response
     try {
-      response = await handle(req, env)
+      response = await handle(req, env, exec ? (job) => exec.waitUntil(job) : undefined)
     } catch (error) {
       if (error instanceof HttpError) {
         response = json({ error: { code: error.code, message: error.message, ...(error.fields ? { fields: error.fields } : {}) } }, error.status)

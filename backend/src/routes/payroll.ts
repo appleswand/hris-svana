@@ -1,5 +1,6 @@
 // Komponen gaji, periode payroll, slip, anomali, laporan, berkas transfer bank.
 import { decrypt } from '../crypto.ts'
+import { emit } from '../developer.ts'
 import { ADMIN, all, body, bool, fail, first, isAdmin, json, list, notFound, query, run, stmt } from '../http.ts'
 import { companyTotal, employeeTotal, type Bpjs } from '../rules/bpjs.ts'
 import { calculatePayslip, type PayItem } from '../rules/payroll.ts'
@@ -158,6 +159,7 @@ export const payrollRoutes: Route[] = [
         stmt(c, 'UPDATE claims SET paid = 1 WHERE payroll_run_id = ?', pr.id),
         stmt(c, 'UPDATE loan_installments SET paid = 1 WHERE payroll_run_id = ?', pr.id),
       ])
+      await emit(c, 'payroll.locked', { run_id: pr.id, period: pr.period })
       return payrollRunRow(await loadRun(c, c.params.id))
     },
   },

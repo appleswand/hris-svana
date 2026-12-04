@@ -24,16 +24,21 @@ function nextWorkday(date: string, holidays: Set<string>) {
 }
 const severityByDays = (due: string, today: string): Severity => daysBetween(today, due) <= 5 ? 'peringatan' : 'info'
 
-/** Temuan radar dihitung langsung dari data. Pengingat administratif, bukan penetapan kewajiban hukum. */
-export async function complianceItems(c: Ctx): Promise<Item[]> {
+/**
+ * Temuan radar dihitung langsung dari data. Pengingat administratif, bukan penetapan kewajiban hukum.
+ * Dengan `entity`, hanya karyawan entitas itu yang dihitung dan temuan tingkat organisasi (privasi) dilewati.
+ */
+export async function complianceItems(c: Ctx, entity?: string): Promise<Item[]> {
   const today = jakartaDate()
+  const ent = entity ? ' AND COALESCE(e.entity_id, e.company_id) = ?' : ''
+  const entArgs = entity ? [entity] : []
   const company = (await first(c, 'SELECT * FROM companies WHERE id = ?', c.user.company_id))!
   const items: Item[] = []
   const push = (item: Item) => { if (item.affected_count > 0) items.push(item) }
 
   // Kontrak: kontrak terbaru setiap karyawan aktif.
   const contracts = await all(c, `SELECT k.*, e.full_name FROM contracts k JOIN employees e ON e.id = k.employee_id
-    WHERE k.company_id = ? AND ${ACTIVE} AND k.type = 'PKWT' AND k.start_date = (SELECT MAX(start_date) FROM contracts WHERE employee_id = k.employee_id)`, c.user.company_id)
+    WHERE k.company_id = ? AND ${ACTIVE} AND k.type = 'PKWT' AND k.start_date = (SELECT MAX(start_date) FROM contracts WHERE employee_id = k.employee_id)${ent}`, c.user.company_id, ...entArgs)
   const expired = contracts.filter((k) => k.end_date && String(k.end_date) < today)
   const ending = contracts.filter((k) => k.end_date && String(k.end_date) >= today && daysBetween(today, String(k.end_date)) <= 60)
   // Pesan pelanggaran batas PKWT dari contractWarning selalu menyebut "UU 27/2026".
@@ -46,26 +51,27 @@ export async function complianceItems(c: Ctx): Promise<Item[]> {
   push({ id: 'kontrak-batas', category: 'kontrak', severity: 'kritis', title: 'PKWT melewati batas jangka waktu', link: '/admin/kontrak', due_date: null, affected_count: overLimit.length,
     detail: 'UU 27/2026: kontrak awal maks. 2 tahun dan perpanjangan maks. 2 kali @ 1 tahun.' })
   const noContract = Number((await first(c, `SELECT COUNT(*) n FROM employees e WHERE e.company_id = ? AND ${ACTIVE} AND e.employment_type = 'PKWT'
-    AND NOT EXISTS (SELECT 1 FROM contracts k WHERE k.employee_id = e.id)`, c.user.company_id))?.n ?? 0)
+    AND NOT EXISTS (SELECT 1 FROM contracts k WHERE k.employee_id = e.id)${ent}`, c.user.company_id, ...entArgs))?.n ?? 0)
   push({ id: 'kontrak-kosong', category: 'kontrak', severity: 'peringatan', title: 'Karyawan PKWT tanpa data kontrak', link: '/admin/kontrak', due_date: null, affected_count: noContract,
     detail: 'Catat tanggal mulai dan berakhir agar batas PKWT bisa dipantau.' })
 
   // Lembur minggu berjalan (menunggu + disetujui).
   const week = weekStart(today)
-  const weekly = await all(c, `SELECT employee_id, SUM(minutes) m FROM overtime_requests WHERE company_id = ? AND date BETWEEN ? AND ?
-    AND status IN ('menunggu', 'disetujui') GROUP BY employee_id`, c.user.company_id, week, addDays(week, 6))
+  const weekly = await all(c, `SELECT o.employee_id, SUM(o.minutes) m FROM overtime_requests o JOIN employees e ON e.id = o.employee_id
+    WHERE o.company_id = ? AND o.date BETWEEN ? AND ? AND o.status IN ('menunggu', 'disetujui')${ent} GROUP BY o.employee_id`, c.user.company_id, week, addDays(week, 6), ...entArgs)
   push({ id: 'lembur-batas', category: 'lembur', severity: 'kritis', title: 'Lembur minggu ini melewati 18 jam', link: '/admin/lembur', due_date: null,
     affected_count: weekly.filter((r) => Number(r.m) > OVERTIME_WEEK_LIMIT).length, detail: 'UU 27/2026: lembur maks. 4 jam sehari dan 18 jam seminggu.' })
   push({ id: 'lembur-dekat', category: 'lembur', severity: 'peringatan', title: 'Lembur minggu ini mendekati 18 jam', link: '/admin/lembur', due_date: null,
     affected_count: weekly.filter((r) => Number(r.m) >= 16 * 60 && Number(r.m) <= OVERTIME_WEEK_LIMIT).length, detail: 'Sisa kuota lembur minggu ini 2 jam atau kurang.' })
-  const noConsent = Number((await first(c, "SELECT COUNT(*) n FROM overtime_requests WHERE company_id = ? AND status = 'menunggu' AND employee_consent = 0", c.user.company_id))?.n ?? 0)
+  const noConsent = Number((await first(c, `SELECT COUNT(*) n FROM overtime_requests o JOIN employees e ON e.id = o.employee_id
+    WHERE o.company_id = ? AND o.status = 'menunggu' AND o.employee_consent = 0${ent}`, c.user.company_id, ...entArgs))?.n ?? 0)
   push({ id: 'lembur-persetujuan', category: 'lembur', severity: 'peringatan', title: 'Pengajuan lembur tanpa persetujuan karyawan', link: '/admin/persetujuan', due_date: null,
     affected_count: noConsent, detail: 'Lembur memerlukan persetujuan karyawan; pengajuan ini tidak bisa disetujui sebelum persetujuan dicatat.' })
 
   // Upah: dasar = gaji pokok + tunjangan tetap.
   const wages = await all(c, `SELECT e.id, COALESCE(SUM(CASE WHEN p.code IN ('GAJI_POKOK', 'TUNJ_TETAP') THEN i.amount END), 0) base, e.bank_account_enc
     FROM employees e LEFT JOIN employee_pay_items i ON i.employee_id = e.id LEFT JOIN pay_components p ON p.id = i.component_id
-    WHERE e.company_id = ? AND ${ACTIVE} AND e.employment_type IN ('PKWTT', 'PKWT') GROUP BY e.id`, c.user.company_id)
+    WHERE e.company_id = ? AND ${ACTIVE} AND e.employment_type IN ('PKWTT', 'PKWT')${ent} GROUP BY e.id`, c.user.company_id, ...entArgs)
   if (company.umk === null || company.umk === undefined) {
     items.push({ id: 'upah-umk', category: 'upah', severity: 'info', title: 'UMK belum diisi', link: '/admin/pengaturan', due_date: null, affected_count: 1,
       detail: 'Isi UMK di pengaturan perusahaan agar radar bisa memeriksa upah minimum dan batas bawah BPJS Kesehatan.' })
@@ -108,18 +114,30 @@ export async function complianceItems(c: Ctx): Promise<Item[]> {
         detail: 'Rekap bukti potong PPh 21 dan laporan BPJS diambil dari payroll yang sudah dikunci.' })
     }
   }
-  const noNik = Number((await first(c, `SELECT COUNT(*) n FROM employees e WHERE e.company_id = ? AND ${ACTIVE} AND e.nik_enc IS NULL`, c.user.company_id))?.n ?? 0)
+  const noNik = Number((await first(c, `SELECT COUNT(*) n FROM employees e WHERE e.company_id = ? AND ${ACTIVE} AND e.nik_enc IS NULL${ent}`, c.user.company_id, ...entArgs))?.n ?? 0)
   push({ id: 'pajak-nik', category: 'pajak', severity: 'peringatan', title: 'NIK karyawan belum diisi', link: '/admin/karyawan', due_date: null, affected_count: noNik,
     detail: 'NIK dipakai sebagai NPWP pada bukti potong PPh 21 dan untuk pendaftaran BPJS.' })
 
   // Data pribadi (UU 27/2022 PDP)
   const staleUsers = Number((await first(c, `SELECT COUNT(*) n FROM users u JOIN employees e ON e.id = u.employee_id
-    WHERE u.company_id = ? AND u.active = 1 AND e.status IN ('resign', 'phk')`, c.user.company_id))?.n ?? 0)
+    WHERE u.company_id = ? AND u.active = 1 AND e.status IN ('resign', 'phk')${ent}`, c.user.company_id, ...entArgs))?.n ?? 0)
   push({ id: 'data-akun', category: 'data_pribadi', severity: 'kritis', title: 'Akun masih aktif untuk karyawan yang sudah keluar', link: '/admin/offboarding', due_date: null,
     affected_count: staleUsers, detail: 'Nonaktifkan akun dan cabut token agar mantan karyawan tidak bisa mengakses data.' })
-  const leavers = Number((await first(c, "SELECT COUNT(*) n FROM employees WHERE company_id = ? AND status IN ('resign', 'phk')", c.user.company_id))?.n ?? 0)
+  const leavers = Number((await first(c, `SELECT COUNT(*) n FROM employees e WHERE e.company_id = ? AND e.status IN ('resign', 'phk')${ent}`, c.user.company_id, ...entArgs))?.n ?? 0)
   push({ id: 'data-retensi', category: 'data_pribadi', severity: 'info', title: 'Tetapkan masa simpan data mantan karyawan', link: '/admin/karyawan', due_date: null, affected_count: leavers,
     detail: 'UU PDP meminta data disimpan sesuai keperluan; dokumen perpajakan wajib disimpan 10 tahun (UU KUP). Hapus data lain yang tidak lagi diperlukan.' })
+
+  if (!entity) {
+    // UU 27/2022 PDP: permintaan subjek data dan pemberitahuan kegagalan pelindungan paling lambat 3 × 24 jam.
+    const open = await all(c, "SELECT due_date FROM privacy_requests WHERE company_id = ? AND status != 'ditangani' ORDER BY due_date", c.user.company_id)
+    push({ id: 'data-permintaan', category: 'data_pribadi', severity: open.some((r) => String(r.due_date) < today) ? 'kritis' : 'peringatan', link: '/admin/privasi',
+      title: 'Permintaan subjek data belum ditangani', due_date: open[0] ? String(open[0].due_date) : null, affected_count: open.length,
+      detail: 'Akses, perbaikan, dan penarikan persetujuan perlu dipenuhi paling lambat 3 × 24 jam.' })
+    const incidents = await all(c, 'SELECT detected_at FROM data_incidents WHERE company_id = ? AND notified_at IS NULL ORDER BY detected_at', c.user.company_id)
+    push({ id: 'data-insiden', category: 'data_pribadi', severity: 'kritis', link: '/admin/privasi', affected_count: incidents.length,
+      title: 'Insiden data belum diberitahukan', due_date: incidents[0] ? addDays(String(incidents[0].detected_at).slice(0, 10), 3) : null,
+      detail: 'Kegagalan pelindungan data wajib diberitahukan tertulis kepada subjek data dan lembaga paling lambat 3 × 24 jam.' })
+  }
 
   return items.sort((a, b) => ORDER[a.severity] - ORDER[b.severity] || (a.due_date ?? '9').localeCompare(b.due_date ?? '9'))
 }
