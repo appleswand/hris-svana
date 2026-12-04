@@ -23,6 +23,7 @@ export interface Env {
   DATA_KEY: string        // base64 32 byte, kunci AES-GCM untuk NIK, NPWP, rekening
   SIGNING_KEY: string     // rahasia HMAC untuk tautan berkas bertanda tangan
   SETUP_TOKEN: string     // dipakai sekali untuk POST /setup
+  PASSWORD_ITERATIONS?: string // opsional, 10000–100000; lihat crypto.ts
 }
 
 export type Row = Record<string, unknown>
