@@ -17,8 +17,35 @@ export const companyRow = (row: Row) => ({
   payroll_cutoff_day: row.payroll_cutoff_day, umk: row.umk ?? null, jkk_rate: row.jkk_rate, late_grace_minutes: row.late_grace_minutes,
   wallet_enabled: row.wallet_enabled === 1, nonprofit_mode: row.nonprofit_mode === 1, ewa_limit_pct: row.ewa_limit_pct, ewa_fee: row.ewa_fee,
   donation_partners: JSON.parse(String(row.donation_partners ?? '[]')),
-  deduct_unpaid: row.deduct_unpaid === 1, face_liveness: row.face_liveness === 1,
+  deduct_unpaid: row.deduct_unpaid === 1, face_liveness: row.face_liveness === 1, org_type: row.org_type ?? 'umum',
 })
+export const ORG_TYPES = ['umum', 'pt_cv', 'koperasi', 'yayasan', 'sekolah', 'klinik', 'kontraktor']
+
+/** Perusahaan baru + data bawaan + akun Pemilik. Dipakai /setup (satu instalasi) dan /signup (mode langganan). */
+export async function createCompany(c: Ctx, data: Row) {
+  required(data, ['company_name', 'owner_name'])
+  const orgType = String(data.org_type ?? 'umum')
+  if (!ORG_TYPES.includes(orgType)) fail(422, 'validasi', `Jenis organisasi: ${ORG_TYPES.join(', ')}.`, { org_type: 'Tidak dikenal.' })
+  // Opsional: email/nomor WhatsApp + kata sandi Pemilik untuk masuk tanpa token.
+  const ownerLogin = data.owner_login ? await freeLogin(c, data.owner_login) : null
+  const ownerHash = ownerLogin ? await hashPassword(validPassword(data.owner_password, 'owner_password')) : null
+  const companyId = crypto.randomUUID()
+  const userId = crypto.randomUUID()
+  const at = now()
+  await c.env.DB.batch([
+    // Yayasan/lembaga: modul nirlaba (relawan, honor kegiatan) langsung menyala.
+    stmt(c, 'INSERT INTO companies (id, name, org_type, nonprofit_mode, created_at) VALUES (?, ?, ?, ?, ?)', companyId, data.company_name, orgType, orgType === 'yayasan' ? 1 : 0, at),
+    stmt(c, 'INSERT INTO entities (id, company_id, name, created_at) VALUES (?, ?, ?, ?)', companyId, companyId, data.company_name, at),
+    ...DEFAULT_COMPONENTS.map((p) => stmt(c, 'INSERT INTO pay_components (id, company_id, code, name, kind, taxable, recurring, bpjs_base, system) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      crypto.randomUUID(), companyId, p.code, p.name, p.kind, p.taxable ? 1 : 0, p.recurring ? 1 : 0, p.bpjs_base ? 1 : 0, p.system ? 1 : 0)),
+    ...DEFAULT_LEAVE_TYPES.map((t) => stmt(c, 'INSERT INTO leave_types (id, company_id, name, requires_attachment, annual_quota, min_service_months) VALUES (?, ?, ?, ?, ?, ?)',
+      crypto.randomUUID(), companyId, t.name, t.requires_attachment ? 1 : 0, t.annual_quota, t.min_service_months)),
+    ...HOLIDAYS_2026.map(([date, name, kind]) => stmt(c, 'INSERT INTO holidays (company_id, date, name, kind) VALUES (?, ?, ?, ?)', companyId, date, name, kind)),
+    stmt(c, 'INSERT INTO users (id, company_id, role, full_name, login, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      userId, companyId, 'owner', data.owner_name, ownerLogin, ownerHash, at),
+  ])
+  return { companyId, userId }
+}
 
 const locationRow = (row: Row) => ({ id: row.id, name: row.name, address: row.address, lat: row.lat, lng: row.lng, radius_m: row.radius_m })
 
@@ -29,25 +56,7 @@ export const coreRoutes: Route[] = [
     async handler(c) {
       if (c.req.headers.get('Authorization') !== `Bearer ${c.env.SETUP_TOKEN}` || !c.env.SETUP_TOKEN) fail(401, 'tidak_berwenang', 'Token penyiapan salah.')
       if (await first(c, 'SELECT id FROM companies LIMIT 1')) fail(409, 'sudah_disiapkan', 'Sistem sudah pernah disiapkan.')
-      const data = await body(c)
-      required(data, ['company_name', 'owner_name'])
-      // Opsional: email/nomor WhatsApp + kata sandi Pemilik untuk masuk tanpa token.
-      const ownerLogin = data.owner_login ? normalizeLogin(data.owner_login) ?? fail(422, 'validasi', 'Email atau nomor WhatsApp tidak valid.', { owner_login: 'Tidak valid.' }) : null
-      const ownerHash = ownerLogin ? await hashPassword(validPassword(data.owner_password, 'owner_password')) : null
-      const companyId = crypto.randomUUID()
-      const userId = crypto.randomUUID()
-      const at = now()
-      await c.env.DB.batch([
-        stmt(c, 'INSERT INTO companies (id, name, created_at) VALUES (?, ?, ?)', companyId, data.company_name, at),
-        stmt(c, 'INSERT INTO entities (id, company_id, name, created_at) VALUES (?, ?, ?, ?)', companyId, companyId, data.company_name, at),
-        ...DEFAULT_COMPONENTS.map((p) => stmt(c, 'INSERT INTO pay_components (id, company_id, code, name, kind, taxable, recurring, bpjs_base, system) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          crypto.randomUUID(), companyId, p.code, p.name, p.kind, p.taxable ? 1 : 0, p.recurring ? 1 : 0, p.bpjs_base ? 1 : 0, p.system ? 1 : 0)),
-        ...DEFAULT_LEAVE_TYPES.map((t) => stmt(c, 'INSERT INTO leave_types (id, company_id, name, requires_attachment, annual_quota, min_service_months) VALUES (?, ?, ?, ?, ?, ?)',
-          crypto.randomUUID(), companyId, t.name, t.requires_attachment ? 1 : 0, t.annual_quota, t.min_service_months)),
-        ...HOLIDAYS_2026.map(([date, name, kind]) => stmt(c, 'INSERT INTO holidays (company_id, date, name, kind) VALUES (?, ?, ?, ?)', companyId, date, name, kind)),
-        stmt(c, 'INSERT INTO users (id, company_id, role, full_name, login, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-          userId, companyId, 'owner', data.owner_name, ownerLogin, ownerHash, at),
-      ])
+      const { companyId, userId } = await createCompany(c, await body(c))
       return json({ company_id: companyId, user_id: userId, token: await issueToken(c, userId) }, 201)
     },
   },
@@ -104,7 +113,8 @@ export const coreRoutes: Route[] = [
     method: 'PATCH', path: '/company', roles: ADMIN,
     async handler(c) {
       const data = pick(await body(c), ['name', 'payroll_cutoff_day', 'umk', 'jkk_rate', 'late_grace_minutes', 'npwp',
-        'wallet_enabled', 'nonprofit_mode', 'ewa_limit_pct', 'ewa_fee', 'donation_partners', 'deduct_unpaid', 'face_liveness'])
+        'wallet_enabled', 'nonprofit_mode', 'ewa_limit_pct', 'ewa_fee', 'donation_partners', 'deduct_unpaid', 'face_liveness', 'org_type'])
+      if (data.org_type !== undefined && !ORG_TYPES.includes(String(data.org_type))) fail(422, 'validasi', `Jenis organisasi: ${ORG_TYPES.join(', ')}.`, { org_type: 'Tidak dikenal.' })
       // Potongan hari tanpa upah dan cek wajah mengubah hak karyawan: hanya Pemilik yang memutuskan.
       for (const flag of ['deduct_unpaid', 'face_liveness']) {
         if (data[flag] === undefined) continue

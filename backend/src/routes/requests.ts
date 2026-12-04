@@ -237,11 +237,15 @@ export const requestRoutes: Route[] = [
       const reason = String(f.get('reason') ?? '').trim()
       if (!Number.isInteger(principal) || principal <= 0) fail(422, 'validasi', 'Pokok kasbon harus bilangan bulat rupiah lebih dari 0.', { principal: 'Isi nominal.' })
       if (!reason) fail(422, 'validasi', 'Isi alasan.', { reason: 'Wajib diisi.' })
+      // Tenor (bulan): kasbon biasa 1x potong; pinjaman karyawan/koperasi bisa dicicil sampai 24 bulan.
+      const tenor = f.get('tenor') === null || f.get('tenor') === '' ? 1 : Number(f.get('tenor'))
+      if (!Number.isInteger(tenor) || tenor < 1 || tenor > 24) fail(422, 'validasi', 'Tenor 1–24 bulan.', { tenor: 'Isi 1–24.' })
       if (await first(c, "SELECT id FROM loans WHERE employee_id = ? AND status = 'menunggu'", employee.id)) fail(409, 'masih_menunggu', 'Masih ada kasbon yang menunggu persetujuan.')
       const id = crypto.randomUUID()
-      await run(c, 'INSERT INTO loans (id, company_id, employee_id, principal, reason, created_at) VALUES (?, ?, ?, ?, ?, ?)', id, c.user.company_id, employee.id, principal, reason, now())
-      await openApproval(c, 'kasbon', id, String(employee.id), `${String(employee.full_name)}: kasbon Rp${principal.toLocaleString('id-ID')}`, principal)
-      return json({ id, employee_id: employee.id, kind: 'kasbon', principal, reason, status: 'menunggu', installments: [] }, 201)
+      await run(c, 'INSERT INTO loans (id, company_id, employee_id, kind, principal, reason, tenor, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        id, c.user.company_id, employee.id, tenor > 1 ? 'pinjaman' : 'kasbon', principal, reason, tenor, now())
+      await openApproval(c, 'kasbon', id, String(employee.id), `${String(employee.full_name)}: ${tenor > 1 ? `pinjaman ${tenor} bulan` : 'kasbon'} Rp${principal.toLocaleString('id-ID')}`, principal)
+      return json({ id, employee_id: employee.id, kind: tenor > 1 ? 'pinjaman' : 'kasbon', principal, reason, tenor, status: 'menunggu', installments: [] }, 201)
     },
   },
   {

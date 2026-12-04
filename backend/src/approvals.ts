@@ -2,7 +2,7 @@
 import { emit } from './developer.ts'
 import { all, fail, first, isAdmin, run } from './http.ts'
 import { kasbonPeriod } from './rules/labor.ts'
-import { jakartaDate } from './rules/time.ts'
+import { addMonths, jakartaDate } from './rules/time.ts'
 import { notify, now, usersOfEmployees } from './shared.ts'
 import type { Ctx, Row } from './types.ts'
 
@@ -117,9 +117,15 @@ async function finalize(c: Ctx, chain: Row, status: 'disetujui' | 'ditolak', not
     await run(c, `UPDATE ${table} SET status = ? WHERE id = ?`, status, chain.request_id)
   }
   if (type === 'kasbon' && status === 'disetujui') {
-    const loan = (await first(c, 'SELECT principal FROM loans WHERE id = ?', chain.request_id))!
+    const loan = (await first(c, 'SELECT principal, tenor FROM loans WHERE id = ?', chain.request_id))!
     const locked = new Set((await all(c, "SELECT period FROM payroll_runs WHERE company_id = ? AND status IN ('dikunci','dibayar')", c.user.company_id)).map((r) => String(r.period)))
-    await run(c, 'INSERT INTO loan_installments (loan_id, period, amount) VALUES (?, ?, ?)', chain.request_id, kasbonPeriod(jakartaDate(), locked), loan.principal)
+    // Dicicil rata per bulan mulai periode payroll terbuka berikutnya; sisa pembulatan masuk cicilan terakhir.
+    const tenor = Math.max(1, Number(loan.tenor ?? 1)), principal = Number(loan.principal), part = Math.floor(principal / tenor)
+    const first_period = kasbonPeriod(jakartaDate(), locked)
+    for (let i = 0; i < tenor; i++) {
+      await run(c, 'INSERT INTO loan_installments (loan_id, period, amount) VALUES (?, ?, ?)', chain.request_id,
+        addMonths(first_period + '-01', i).slice(0, 7), i === tenor - 1 ? principal - part * (tenor - 1) : part)
+    }
   }
   if (chain.requester_id) {
     await notify(c, await usersOfEmployees(c, [String(chain.requester_id)]), `${LABEL[type]} ${status}`, String(chain.summary), '/app/layanan')

@@ -56,6 +56,8 @@ async function calculate(c: Ctx, pr: Row) {
   const absentBy = new Map(absent.map((a) => [a.employee_id, Number(a.n)]))
   const unpaidLeave = bool(company.deduct_unpaid) ? await all(c, `SELECT r.employee_id, r.start_date, r.end_date FROM leave_requests r JOIN leave_types t ON t.id = r.leave_type_id
     WHERE r.company_id = ? AND r.status = 'disetujui' AND t.paid = 0 AND r.start_date <= ? AND r.end_date >= ?`, c.user.company_id, end, start) : []
+  const variable = await all(c, `SELECT v.employee_id, v.component_id, v.description, v.quantity, v.rate, v.amount, p.code, p.name, p.taxable FROM variable_pay v
+    JOIN pay_components p ON p.id = v.component_id WHERE v.company_id = ? AND v.period = ? ORDER BY v.created_at`, c.user.company_id, period)
   const changed = await all(c, `SELECT id, bank_changed_at, pay_changed_at FROM employees WHERE company_id = ? AND (bank_changed_at >= ? OR pay_changed_at >= ?)`,
     c.user.company_id, start, start)
   const items = await all(c, `SELECT i.employee_id, i.amount, p.id component_id, p.code, p.name, p.kind, p.taxable, p.recurring, p.bpjs_base
@@ -91,6 +93,10 @@ async function calculate(c: Ctx, pr: Row) {
         ...items.filter((i) => i.employee_id === e.id).map((i) => ({ ...i, taxable: bool(i.taxable), recurring: bool(i.recurring), bpjs_base: bool(i.bpjs_base), amount: Number(i.amount) }) as unknown as PayItem),
         ...claims.filter((k) => k.employee_id === e.id).map((k) => extra('REIMBURSE', `Reimbursement ${String(k.category)}`, 'pendapatan', Number(k.amount), 'Klaim yang sudah disetujui; penggantian biaya, tidak dikenai PPh 21.')),
         ...installments.filter((i) => i.employee_id === e.id).map((i) => extra('POT_KASBON', 'Potongan kasbon', 'potongan', Number(i.amount), `Cicilan kasbon periode ${String(i.period)}.`)),
+        // Upah variabel (komisi, honor per jam, borongan): jumlah × tarif yang dicatat untuk periode ini.
+        ...variable.filter((v) => v.employee_id === e.id).map((v) => ({ component_id: String(v.component_id), code: String(v.code),
+          name: v.description ? `${String(v.name)} · ${String(v.description)}` : String(v.name), kind: 'pendapatan', taxable: bool(v.taxable), recurring: false, bpjs_base: false,
+          amount: Number(v.amount), note: `${Number(v.quantity).toLocaleString('id-ID')} × Rp${Number(v.rate).toLocaleString('id-ID')}.` }) as PayItem),
       ],
       system, rules,
       history: history.filter((h) => h.employee_id === e.id).map((h) => ({ tax_gross: Number(h.tax_gross), pph21: Number(h.pph21), pension_employee: Number(h.pension_employee) })),

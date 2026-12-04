@@ -36,6 +36,16 @@ export async function complianceItems(c: Ctx, entity?: string): Promise<Item[]> 
   const items: Item[] = []
   const push = (item: Item) => { if (item.affected_count > 0) items.push(item) }
 
+  // Lisensi profesi (STR, SIP, sertifikat): habis atau habis dalam 60 hari.
+  const licences = await all(c, `SELECT k.expires_on FROM credentials k JOIN employees e ON e.id = k.employee_id
+    WHERE k.company_id = ? AND ${ACTIVE} AND k.expires_on IS NOT NULL${ent}`, c.user.company_id, ...entArgs)
+  const licenceExpired = licences.filter((k) => String(k.expires_on) < today)
+  const licenceEnding = licences.filter((k) => String(k.expires_on) >= today && daysBetween(today, String(k.expires_on)) <= 60)
+  push({ id: 'lisensi-habis', category: 'dokumen', severity: 'kritis', title: 'Lisensi profesi sudah habis', detail: 'STR, SIP, atau sertifikat yang sudah tidak berlaku. Karyawan mungkin tidak boleh bertugas sampai diperpanjang.',
+    link: '/admin/lisensi', due_date: licenceExpired.map((k) => String(k.expires_on)).sort()[0] ?? null, affected_count: licenceExpired.length })
+  push({ id: 'lisensi-berakhir', category: 'dokumen', severity: 'peringatan', title: 'Lisensi profesi habis dalam 60 hari', detail: 'Ingatkan karyawan memperpanjang sebelum habis.',
+    link: '/admin/lisensi', due_date: licenceEnding.map((k) => String(k.expires_on)).sort()[0] ?? null, affected_count: licenceEnding.length })
+
   // Kontrak: kontrak terbaru setiap karyawan aktif.
   const contracts = await all(c, `SELECT k.*, e.full_name FROM contracts k JOIN employees e ON e.id = k.employee_id
     WHERE k.company_id = ? AND ${ACTIVE} AND k.type = 'PKWT' AND k.start_date = (SELECT MAX(start_date) FROM contracts WHERE employee_id = k.employee_id)${ent}`, c.user.company_id, ...entArgs)
