@@ -90,7 +90,7 @@ export function Learning() {
                           <p>{c.duration_min} {translate("menit")}</p>
                           {reason && (
                             <p>
-                              <strong>{translate("Rekomendasi · Saran AI")}</strong>
+                              <strong>{translate("Rekomendasi otomatis")}</strong>
                               <br />
                               {reason}
                             </p>

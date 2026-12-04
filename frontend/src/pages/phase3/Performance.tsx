@@ -268,7 +268,7 @@ export function Performance() {
                       />
                       <section className="panel section">
                         <h2>{translate("Ringkasan bukti")}</h2>
-                        <Badge value="Saran AI" />
+                        <Badge value="ringkasan_otomatis" />
                         {evidence ? (
                           <>
                             {evidence.highlights.map((h) => (

@@ -357,8 +357,8 @@ export function Offboarding({ personal = false }: { personal?: boolean }) {
                     {(people) => (
                       <section className="panel section">
                         <h2>{translate("Pratinjau surat pengalaman kerja")}</h2>
-                        <p> {translate("Yayasan Sava Vana Nawa menerangkan bahwa")}{' '}
-                          {people.find((p) => p.id === r.employee_id)?.full_name} {translate("telah bekerja di yayasan ini hingga")} {date(r.last_day)}.
+                        <p> {me.company.name} {translate("menerangkan bahwa")}{' '}
+                          {people.find((p) => p.id === r.employee_id)?.full_name} {translate("telah bekerja di organisasi ini hingga")} {date(r.last_day)}.
                         </p>
                       </section>
                     )}

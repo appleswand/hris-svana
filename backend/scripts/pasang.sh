@@ -70,9 +70,19 @@ OWNER=$(keychain_get OWNER_TOKEN)
 if [ -z "$OWNER" ]; then
   read -r -p "Nama perusahaan/yayasan: " COMPANY
   read -r -p "Nama Anda (Pemilik): " OWNER_NAME
-  BODY=$(node -e 'console.log(JSON.stringify({company_name:process.argv[1],owner_name:process.argv[2]}))' "$COMPANY" "$OWNER_NAME")
+  read -r -p "Email atau nomor WhatsApp untuk masuk: " OWNER_LOGIN
+  while :; do
+    read -r -s -p "Buat kata sandi (minimal 8 karakter, tidak terlihat saat diketik): " OWNER_PASS; echo
+    read -r -s -p "Ulangi kata sandi: " OWNER_PASS2; echo
+    [ "${#OWNER_PASS}" -ge 8 ] && [ "$OWNER_PASS" = "$OWNER_PASS2" ] && break
+    echo "Kata sandi kurang dari 8 karakter atau tidak sama. Coba lagi."
+  done
+  # Kata sandi lewat variabel lingkungan, bukan argumen, agar tidak terlihat di daftar proses.
+  BODY=$(OWNER_PASS="$OWNER_PASS" node -e 'console.log(JSON.stringify({company_name:process.argv[1],owner_name:process.argv[2],owner_login:process.argv[3],owner_password:process.env.OWNER_PASS}))' "$COMPANY" "$OWNER_NAME" "$OWNER_LOGIN")
+  unset OWNER_PASS OWNER_PASS2
   sleep 5 # beri waktu kunci rahasia aktif
-  RESP=$(curl -sS -X POST "$URL/api/v1/setup" -H "Authorization: Bearer $(keychain_get SETUP_TOKEN)" -H "Content-Type: application/json" --data "$BODY")
+  RESP=$(printf '%s' "$BODY" | curl -sS -X POST "$URL/api/v1/setup" -H "Authorization: Bearer $(keychain_get SETUP_TOKEN)" -H "Content-Type: application/json" --data @-)
+  unset BODY
   OWNER=$(printf '%s' "$RESP" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(JSON.parse(s).token||"")}catch{}})')
   case "$RESP" in *sudah_disiapkan*) stop "Sistem sudah pernah disiapkan sebelumnya. Pakai token Pemilik yang dulu Anda simpan." ;; esac
   [ -n "$OWNER" ] || stop "Penyiapan gagal. Jawaban server: $RESP"
@@ -83,6 +93,7 @@ curl -sS "$URL/api/v1/health" | grep -q '"ok":true' || stop "Mesin terpasang tet
 
 printf '\n\033[1;32mSelesai. Mesin HRIS sudah berjalan.\033[0m\n'
 printf 'Alamat mesin (API)  : %s\n' "$URL"
-printf 'Token masuk Pemilik : %s\n' "$OWNER"
+[ -n "${OWNER_LOGIN:-}" ] && printf 'Masuk sebagai Pemilik: %s + kata sandi yang tadi Anda buat\n' "$OWNER_LOGIN"
+printf 'Token cadangan Pemilik: %s\n' "$OWNER"
 printf '\nToken dan kunci rahasia tersimpan di aplikasi Keychain Access; cari "hris-svana".\n'
 printf 'Jangan kirim token ini ke siapa pun. Siapa pun yang memegangnya bisa masuk sebagai Pemilik.\n'

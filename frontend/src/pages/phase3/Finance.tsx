@@ -83,6 +83,7 @@ export function WalletPage() {
               </section>
               <section className="panel section">
                 <h2>{translate("Koperasi")}</h2>
+                <p>{translate("Modul koperasi belum tersedia. Angka di bawah hanya terisi bila pengelola memasukkannya.")}</p>
                 <dl className="summary">
                   <div>
                     <dt>{translate("Simpanan")}</dt>

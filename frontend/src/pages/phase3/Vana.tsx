@@ -24,7 +24,7 @@ function Reply({ msg }: { msg: AssistantMessage }) {
   const [completed, setCompleted] = useState<string[]>([])
   return (
     <article className="panel section">
-      <strong>{msg.role === 'assistant' ? 'Saran AI' : 'Anda'}</strong>
+      <strong>{msg.role === 'assistant' ? 'Vana' : 'Anda'}</strong>
       <div className="markdown">
         <Markdown
           skipHtml
@@ -128,7 +128,7 @@ export function Vana() {
         <img className="avatar" src="/vana.png" alt="Vana" />
         <div>
           <h1>{translate("Tanya Vana")}</h1>
-          <small>{translate("Jawaban AI bisa keliru. Periksa sumbernya.")}</small>
+          <small>{translate("Jawaban Vana disusun otomatis dari aturan dan data HR, bukan model AI. Periksa sumbernya.")}</small>
         </div>
       </header>
       <Data query={{ ...query, data: query.data && { rows: query.data } }}>

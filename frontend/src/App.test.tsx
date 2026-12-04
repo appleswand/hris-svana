@@ -122,3 +122,13 @@ it('membatasi pengaturan pengembang dari menu pemilik dan rute langsung',async()
  expect(await screen.findByRole('heading',{name:'Ringkasan HR',level:1})).toBeVisible()
  expect(screen.queryByRole('link',{name:'Pengembang'})).not.toBeInTheDocument()
 })
+
+it('membuka halaman akun pengguna dan akun saya',async()=>{
+ visit('/admin/pengguna','owner')
+ expect(await screen.findByRole('heading',{name:'Akun pengguna',level:1})).toBeVisible()
+ expect(await screen.findByText('pemilik@contoh.id')).toBeVisible()
+})
+it('menampilkan ganti kata sandi di profil karyawan',async()=>{
+ visit('/app/profil','karyawan')
+ expect(await screen.findByRole('heading',{name:'Akun dan kata sandi'})).toBeVisible()
+})

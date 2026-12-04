@@ -20,6 +20,7 @@ export interface ConsolidatedSummary {
 export interface AttritionRisk {
   employee_id: ID
   org_unit_id: ID
+  org_unit_name?: string // dari backend Fase 4
   risk: 'rendah' | 'sedang' | 'tinggi'
   factors: { label: string; weight: number }[]
 }

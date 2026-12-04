@@ -5,7 +5,7 @@ import {FeatureGate,useFeatures} from './components/FeatureGate'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, CalendarDays, ChevronDown, ChevronRight, ClipboardCheck, Clock3, FileClock, FileText, House, LayoutDashboard, LogOut, MapPin, Menu, Moon, Network, Search, Settings, Sun, UserRound, Users, Wallet } from 'lucide-react'
+import { Bell, CalendarDays, KeyRound, ChevronDown, ChevronRight, ClipboardCheck, Clock3, FileClock, FileText, House, LayoutDashboard, LogOut, MapPin, Menu, Moon, Network, Search, Settings, Sun, UserRound, Users, Wallet } from 'lucide-react'
 import { getMe, roles } from './api/session'
 import { flushPunches } from './api/attendance-queue'
 import { getEmployees } from './api/employees'
@@ -13,6 +13,8 @@ import { getNotifications, readNotification } from './api/notifications'
 import { SessionContext, useSession } from './components/session'
 import { Data, Empty, Failure, Loading, initials } from './components/ui'
 import { Login } from './pages/Login'
+import { Accounts, ForcePasswordChange, MyAccountPage } from './pages/Accounts'
+import { logoutSession } from './api/account'
 const AdminDashboard=lazy(()=>import('./pages/Dashboard').then(m=>({default:m.AdminDashboard})))
 const EmployeeHome=lazy(()=>import('./pages/Dashboard').then(m=>({default:m.EmployeeHome})))
 const Contracts=lazy(()=>import('./pages/People').then(m=>({default:m.Contracts})))
@@ -68,6 +70,7 @@ const adminLinks = [
   { path: 'struktur', title: 'Struktur organisasi', icon: Network, group: 'Organisasi' },
   { path: 'kontrak', title: 'Kontrak kerja', icon: FileClock, group: 'Organisasi' },
   { path: 'lokasi', title: 'Lokasi kerja', icon: MapPin, group: 'Organisasi' },
+  { path: 'pengguna', title: 'Akun pengguna', icon: KeyRound, group: 'Organisasi', restricted: true },
   { path: 'jadwal', title: 'Jadwal dan sif', icon: CalendarDays, group: 'Operasional' },
   { path: 'kehadiran', title: 'Kehadiran', icon: Clock3, group: 'Operasional' },
   { path: 'cuti', title: 'Cuti dan izin', icon: ClipboardCheck, group: 'Operasional' },
@@ -170,7 +173,7 @@ function Layout({ mobile, logout }: { mobile?: boolean; logout: () => void }) {
       </>}
       {!mobile && me.role === 'manajer' && <Link className="arrow-link" to="/app/tim">Tim saya</Link>}
       <div className="top-actions"><select className="language-select" aria-label="Bahasa / Language" value={language} onChange={e=>{localStorage.setItem('svana_language',e.target.value);setLanguage(e.target.value)}}><option value="id">ID</option><option value="en">EN</option></select>{!mobile && <Suspense fallback={null}><VanaPanel/></Suspense>}{themeToggle}<Notices />{!mobile && <details className="popup"><summary className="profile-menu"><span className="avatar">{initials(me.full_name)}</span><span><strong>{me.full_name}</strong><small>{roles[me.role]}</small></span><ChevronDown size={16} /></summary>
-        <div className="popover panel profile-options"><button onClick={logout}><LogOut size={17} /> Keluar</button></div>
+        <div className="popover panel profile-options stack"><Link className="button" to="/admin/akun"><KeyRound size={17} /> {tr("Akun saya")}</Link><button onClick={logout}><LogOut size={17} /> Keluar</button></div>
       </details>}</div>
     </header>
     <main id="main" className="content">
@@ -206,11 +209,12 @@ function Session() {
   const [token, setToken] = useState(() => localStorage.getItem('hris_token'))
   const query = useQuery({ queryKey: ['session', token], queryFn: getMe, enabled: !!token, retry: false })
   function login(value: string) { localStorage.setItem('hris_token', value); setToken(value); navigate('/', { replace: true }) }
-  function logout() { localStorage.removeItem('hris_token'); setToken(null); client.clear(); navigate('/login', { replace: true }) }
+  function logout() { void logoutSession(); localStorage.removeItem('hris_token'); setToken(null); client.clear(); navigate('/login', { replace: true }) }
   if (!token) return <Login onLogin={login} />
   if (query.isPending) return <main className="section"><Loading /></main>
   if (query.error) return <main className="section"><Failure error={query.error} retry={() => void query.refetch()} /><button onClick={logout}>Kembali ke halaman masuk</button></main>
   const me = query.data
+  if (me.must_change_password) return <ForcePasswordChange me={me} logout={logout} onDone={() => void query.refetch()} />
   const home = me.role === 'karyawan' ? '/app' : '/admin'
   return <SessionContext.Provider value={me}><AttendanceSync /><Routes>
     <Route path="/admin" element={me.role !== 'karyawan' ? <Layout logout={logout} /> : <Navigate replace to={home} />}>
@@ -219,7 +223,7 @@ function Session() {
       {me.role==='admin_hr' && <><Route path="radar" element={<Radar/>}/><Route path="kinerja" element={<Performance/>}/><Route path="nirlaba" element={<FeatureGate flag="nonprofit_mode" home="/admin"><Nonprofit/></FeatureGate>}/></>}
       <Route path="belajar" element={<Learning/>}/><Route path="engagement" element={<Engagement admin/>}/>
       <Route index element={<AdminDashboard />} /><Route path="karyawan" element={<Employees />} /><Route path="karyawan/:id" element={<EmployeeDetail />} />
-      <Route path="struktur" element={<Organization />} /><Route path="kontrak" element={<Contracts />} /><Route path="lokasi" element={<Locations />} />
+      <Route path="struktur" element={<Organization />} /><Route path="akun" element={<MyAccountPage />} />{me.role !== 'manajer' && <Route path="pengguna" element={<Accounts />} />}<Route path="kontrak" element={<Contracts />} /><Route path="lokasi" element={<Locations />} />
       <Route path="jadwal" element={<Schedule />} /><Route path="kehadiran" element={<Attendance />} /><Route path="cuti" element={<Leave />} />
       {me.role === 'admin_hr' && <Route path="alur" element={<Flows />} />}
       {me.role !== 'karyawan' && <Route path="persetujuan" element={<Inbox />} />}
