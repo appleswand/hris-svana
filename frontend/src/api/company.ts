@@ -20,7 +20,7 @@ export const saveCompany = (input: { name: string; payroll_cutoff_day: number })
   endpoint('/company', () => Object.assign(company, input), 'PATCH', input)
 
 /** Pilihan khusus Pemilik: potongan hari tanpa upah dan wajib cek wajah hidup saat absen. */
-export const saveOwnerPolicy = (input: { deduct_unpaid?: boolean; face_liveness?: boolean; org_type?: OrgType }) =>
+export const saveOwnerPolicy = (input: { deduct_unpaid?: boolean; face_liveness?: boolean; org_type?: OrgType; wa_enabled?: boolean }) =>
   endpoint('/company', () => Object.assign(company, input), 'PATCH', input)
 
 /** Unduh cadangan database terbaru (dibuat otomatis setiap malam). Khusus Pemilik. */

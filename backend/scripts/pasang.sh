@@ -57,20 +57,35 @@ URL=$(grep -Eo 'https://hris-svana-api\.[A-Za-z0-9.-]+\.workers\.dev' .deploy.lo
 rm -f .deploy.log
 if [ -z "$URL" ]; then read -r -p "Tempel alamat workers.dev yang muncul di atas: " URL; fi
 EXISTING=$("$W" secret list 2>/dev/null || true)
-for NAME in DATA_KEY SIGNING_KEY SETUP_TOKEN; do
+for NAME in DATA_KEY SIGNING_KEY SETUP_TOKEN VAPID_JWK; do
   if printf '%s' "$EXISTING" | grep -q "\"$NAME\""; then echo "$NAME sudah terpasang, dilewati."; continue; fi
   VALUE=$(keychain_get "$NAME")
   if [ -z "$VALUE" ]; then
-    if [ "$NAME" = SETUP_TOKEN ]; then VALUE=$(openssl rand -hex 16); else VALUE=$(openssl rand -base64 32); fi
+    case "$NAME" in
+      SETUP_TOKEN) VALUE=$(openssl rand -hex 16) ;;
+      # Kunci notifikasi push ke HP (Web Push/VAPID), format JWK ECDSA P-256.
+      VAPID_JWK) VALUE=$(node -e 'crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign"]).then(k=>crypto.subtle.exportKey("jwk",k.privateKey)).then(j=>process.stdout.write(JSON.stringify(j)))') ;;
+      *) VALUE=$(openssl rand -base64 32) ;;
+    esac
     keychain_set "$NAME" "$VALUE"
   fi
   printf '%s' "$VALUE" | "$W" secret put "$NAME"
 done
 
+# WhatsApp (opsional): token perangkat Fonnte. Bisa diisi kapan saja dengan menjalankan skrip ini lagi.
+if ! printf '%s' "$EXISTING" | grep -q '"WA_TOKEN"'; then
+  read -r -s -p "Token Fonnte untuk WhatsApp (kosongkan bila belum punya): " WA; echo
+  [ -n "$WA" ] && printf '%s' "$WA" | "$W" secret put WA_TOKEN
+  unset WA
+fi
+
 say "8/8 Menyiapkan perusahaan dan akun Pemilik"
 OWNER=$(keychain_get OWNER_TOKEN)
 if [ -z "$OWNER" ]; then
   read -r -p "Nama perusahaan/yayasan: " COMPANY
+  echo "Jenis organisasi: 1) Umum  2) PT/CV  3) Koperasi  4) Yayasan/lembaga  5) Sekolah/pesantren  6) Klinik  7) Kontraktor/proyek"
+  read -r -p "Pilih nomor (1-7): " ORG_NO
+  case "$ORG_NO" in 2) ORG=pt_cv ;; 3) ORG=koperasi ;; 4) ORG=yayasan ;; 5) ORG=sekolah ;; 6) ORG=klinik ;; 7) ORG=kontraktor ;; *) ORG=umum ;; esac
   read -r -p "Nama Anda (Pemilik): " OWNER_NAME
   read -r -p "Email atau nomor WhatsApp untuk masuk: " OWNER_LOGIN
   while :; do
@@ -80,7 +95,7 @@ if [ -z "$OWNER" ]; then
     echo "Kata sandi kurang dari 8 karakter atau tidak sama. Coba lagi."
   done
   # Kata sandi lewat variabel lingkungan, bukan argumen, agar tidak terlihat di daftar proses.
-  BODY=$(OWNER_PASS="$OWNER_PASS" node -e 'console.log(JSON.stringify({company_name:process.argv[1],owner_name:process.argv[2],owner_login:process.argv[3],owner_password:process.env.OWNER_PASS}))' "$COMPANY" "$OWNER_NAME" "$OWNER_LOGIN")
+  BODY=$(OWNER_PASS="$OWNER_PASS" node -e 'console.log(JSON.stringify({company_name:process.argv[1],owner_name:process.argv[2],owner_login:process.argv[3],org_type:process.argv[4],owner_password:process.env.OWNER_PASS}))' "$COMPANY" "$OWNER_NAME" "$OWNER_LOGIN" "$ORG")
   unset OWNER_PASS OWNER_PASS2
   sleep 5 # beri waktu kunci rahasia aktif
   RESP=$(printf '%s' "$BODY" | curl -sS -X POST "$URL/api/v1/setup" -H "Authorization: Bearer $(keychain_get SETUP_TOKEN)" -H "Content-Type: application/json" --data @-)

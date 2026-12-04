@@ -25,6 +25,8 @@ export interface Env {
   SIGNING_KEY: string     // rahasia HMAC untuk tautan berkas bertanda tangan
   SETUP_TOKEN: string     // dipakai sekali untuk POST /setup
   PASSWORD_ITERATIONS?: string // opsional, 10000–100000; lihat crypto.ts
+  VAPID_JWK?: string          // opsional: kunci privat Web Push (JWK ECDSA P-256), dibuat scripts/pasang.sh
+  WA_TOKEN?: string           // opsional: token perangkat Fonnte untuk WhatsApp
 }
 
 export type Row = Record<string, unknown>

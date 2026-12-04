@@ -58,3 +58,16 @@ WHERE id NOT IN (SELECT company_id FROM pay_components WHERE code = 'BORONGAN');
 INSERT INTO pay_components (id, company_id, code, name, kind, taxable, recurring, bpjs_base, system)
 SELECT lower(hex(randomblob(16))), id, 'SIMPANAN_KOP', 'Simpanan wajib koperasi', 'potongan', 0, 1, 0, 0 FROM companies
 WHERE id NOT IN (SELECT company_id FROM pay_components WHERE code = 'SIMPANAN_KOP');
+
+-- Notifikasi keluar: push ke HP (Web Push) dan WhatsApp (gateway Fonnte, dinyalakan Pemilik).
+ALTER TABLE companies ADD COLUMN wa_enabled INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE push_subscriptions (
+  id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES companies(id),
+  user_id TEXT NOT NULL REFERENCES users(id),
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX push_subscriptions_user ON push_subscriptions(user_id);

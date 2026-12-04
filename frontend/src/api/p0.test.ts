@@ -52,3 +52,9 @@ it('modul organisasi versi demo: proyek, upah variabel, lisensi, analitik', asyn
   expect(cred.number).toBeNull()
   expect((await m.getOwnerAnalytics('2026-12')).overtime_hours).toHaveLength(6)
 })
+
+it('kunci push kosong di mode demo dan pendaftaran ditolak', async () => {
+  const { getPushKey, enablePush } = await import('./push')
+  expect((await getPushKey()).public_key).toBeNull()
+  await expect(enablePush('x')).rejects.toThrow('mode demo')
+})

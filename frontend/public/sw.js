@@ -1,4 +1,4 @@
-const cacheName = 'svana-shell-v6'
+const cacheName = 'svana-shell-v7'
 const offline = '/offline.html'
 const staticFiles = ['/', offline, '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/logo.png', '/favicon.png', '/vana.png']
 
@@ -36,4 +36,21 @@ self.addEventListener('fetch', (event) => {
       return response
     })())
   }
+})
+
+// Notifikasi push dari mesin HRIS (Web Push). Isi: { title, body, link }.
+self.addEventListener('push', (event) => {
+  let data = { title: 'HRIS Svana', body: '', link: '/app' }
+  try { data = { ...data, ...event.data.json() } } catch { /* isi bukan JSON */ }
+  event.waitUntil(self.registration.showNotification(data.title, { body: data.body, icon: '/icon-192.png', badge: '/favicon.png', data: { link: data.link || '/app' } }))
+})
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const link = new URL(event.notification.data?.link || '/app', self.location.origin)
+  // Hanya alamat aplikasi sendiri yang dibuka.
+  if (link.origin !== self.location.origin) return
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const open = list.find((client) => 'focus' in client)
+    return open ? open.navigate(link.href).then((client) => client?.focus()) : self.clients.openWindow(link.href)
+  }))
 })

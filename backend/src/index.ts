@@ -8,6 +8,7 @@ import { authRoutes } from './routes/auth.ts'
 import { coreRoutes } from './routes/core.ts'
 import { dailyRoutes } from './routes/daily.ts'
 import { moduleRoutes } from './routes/modules.ts'
+import { pushRoutes } from './channels.ts'
 import { employeeRoutes } from './routes/employees.ts'
 import { engagementRoutes } from './routes/engagement.ts'
 import { featureRoutes } from './routes/features.ts'
@@ -24,7 +25,7 @@ import type { Ctx, Env, Route, User } from './types.ts'
 const PREFIX = '/api/v1'
 
 const compiled = [...authRoutes, ...coreRoutes, ...employeeRoutes, ...timeRoutes, ...payrollRoutes, ...requestRoutes, ...peopleRoutes,
-  ...assistantRoutes, ...growthRoutes, ...dailyRoutes, ...moduleRoutes, ...engagementRoutes, ...featureRoutes, ...enterpriseRoutes, ...governanceRoutes].map((route) => ({
+  ...assistantRoutes, ...growthRoutes, ...dailyRoutes, ...moduleRoutes, ...pushRoutes, ...engagementRoutes, ...featureRoutes, ...enterpriseRoutes, ...governanceRoutes].map((route) => ({
   route,
   pattern: new RegExp('^' + route.path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'),
 }))

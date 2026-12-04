@@ -158,6 +158,9 @@ function OwnerPolicy() {
     <label className="check"><input type="checkbox" checked={!!me.company.face_liveness} disabled={save.isPending}
       onChange={(e) => save.mutate({ face_liveness: e.target.checked })} /> {translate("Wajibkan cek wajah hidup (kedip) saat absen")}</label>
     <p>{translate("Pemeriksaan berjalan di HP karyawan dan butuh sinyal untuk memuat pemeriksa pertama kali. Data wajah termasuk data pribadi spesifik (UU PDP): minta persetujuan tertulis karyawan dan sediakan cara lain bagi yang menolak.")}</p>
+    <label className="check"><input type="checkbox" checked={!!me.company.wa_enabled} disabled={save.isPending}
+      onChange={(e) => save.mutate({ wa_enabled: e.target.checked })} /> {translate("Kirim notifikasi lewat WhatsApp")}</label>
+    <p>{translate("Butuh token Fonnte yang dipasang lewat skrip pasang (WA_TOKEN). Pesan dikirim ke nomor WhatsApp di data karyawan, berisi tautan ke HRIS untuk menyetujui atau melihat.")}</p>
     {save.error && <Failure error={save.error} />}
     <div className="actions"><button disabled={backup.isPending} onClick={() => backup.mutate()}>{translate("Unduh cadangan database terbaru")}</button></div>
     <p>{translate("Cadangan dibuat otomatis setiap malam dan disimpan 30 hari. Simpan salinan di tempat aman; NIK, NPWP, dan rekening di dalamnya tetap terenkripsi.")}</p>
