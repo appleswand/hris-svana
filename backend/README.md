@@ -1,17 +1,17 @@
-# Backend HRIS SVANA (Fase 1)
+# Backend HRIS SVANA (Fase 1–3)
 
 Mesin HRIS: database, hitung gaji, PPh 21, BPJS, absensi, cuti, dan hak akses. Berjalan di **Cloudflare Workers**, dengan database **D1** dan penyimpanan berkas **R2** (foto selfie, foto profil, lampiran cuti).
 
 - Kode tanpa library pihak ketiga saat berjalan. Hanya `wrangler` (alat deploy Cloudflare) yang dipasang saat pengembangan.
 - Semua alamat API diawali `/api/v1`, sesuai kontrak di `frontend/AGENTS.md`.
-- Keputusan kontrak dan jawaban atas `frontend/docs/CONTRACT_REQUESTS.md` ada di [docs/KONTRAK_FASE_1.md](docs/KONTRAK_FASE_1.md) dan [docs/KONTRAK_FASE_2.md](docs/KONTRAK_FASE_2.md).
+- Keputusan kontrak dan jawaban atas `frontend/docs/CONTRACT_REQUESTS.md` ada di [docs/KONTRAK_FASE_1.md](docs/KONTRAK_FASE_1.md), [docs/KONTRAK_FASE_2.md](docs/KONTRAK_FASE_2.md), dan [docs/KONTRAK_FASE_3.md](docs/KONTRAK_FASE_3.md).
 
 ## Isi folder
 
 | Path | Isi |
 | --- | --- |
 | `src/index.ts` | Titik masuk: CORS, cek token, pencocokan rute, format error |
-| `src/routes/` | Endpoint per modul: `core`, `employees`, `time` (absen & cuti), `payroll`, `requests` (Fase 2: alur, lembur, klaim, kasbon, resign), `people` (Fase 2: onboarding, aset, rekrutmen, dokumen, pajak) |
+| `src/routes/` | Endpoint per modul: `core`, `employees`, `time` (absen & cuti), `payroll`, `requests` (Fase 2: alur, lembur, klaim, kasbon, resign), `people` (Fase 2: onboarding, aset, rekrutmen, dokumen, pajak), `assistant` (Fase 3: Tanya Vana, radar kepatuhan), `growth` (Fase 3: kinerja, belajar), `engagement` (Fase 3: pengumuman, survei, apresiasi, aduan anonim), `features` (Fase 3: Dompet, Mode nirlaba) |
 | `src/approvals.ts` | Mesin alur persetujuan bertingkat |
 | `src/rules/` | Aturan bisnis murni: TER & Pasal 17 (`tax.ts`), BPJS, slip gaji, tanggal & geofence, pembaca XLSX |
 | `src/seed.ts` | Data bawaan: komponen gaji, jenis cuti, libur nasional & cuti bersama 2026 |
@@ -89,7 +89,7 @@ Skrip mengerjakan langkah 1–9 di bawah dan bisa dijalankan ulang bila terhenti
 
 ## Memperbarui mesin ke versi terbaru
 
-Setiap ada perubahan baru di `main` (misalnya Fase 2), jalankan di Terminal:
+Setiap ada perubahan baru di `main` (misalnya Fase 3), jalankan di Terminal:
 
 ```sh
 cd hris-svana
@@ -129,11 +129,15 @@ npx wrangler d1 execute hris-svana --remote --command \
   "INSERT INTO rule_values (key, effective_from, value) VALUES ('jp_wage_cap', '2027-03-01', 11000000)"
 ```
 
-## Batas Fase 1 yang perlu diketahui
+## Batas yang perlu diketahui
 
 - **Pengenalan wajah belum ada.** Selfie disimpan untuk diperiksa manusia; `face_match` selalu `belum`.
 - **PPh 21 dihitung otomatis hanya untuk pegawai tetap** (PKWTT/PKWT bulanan). Pegawai harian, magang, dan relawan diberi catatan untuk dihitung manual.
 - **Belum ada:** PPh 21 DTP, karyawan keluar di tengah tahun (masa pajak terakhir selain Desember), upah lembur di slip gaji, potongan tidak hadir, template impor resmi Coretax (baru rekap CSV), PDF slip, OCR struk, skor AI kandidat, dan tanda tangan elektronik tersertifikasi.
 - **Periode payroll mengikuti bulan kalender.** Tanggal tutup payroll baru disimpan, belum dipakai menghitung.
 - **Login memakai token akses**, sesuai layar login di frontend. Login dengan nomor WhatsApp atau email + OTP bisa ditambahkan nanti.
+- **Tanya Vana belum memakai AI.** Vana mengenali beberapa topik (cuti, slip gaji, kehadiran, lembur, kontrak, radar) dan menjawab dari data penanya. Pertanyaan lain dijawab "belum mengenali". Ringkasan bukti kinerja juga ringkasan data, bukan analisis AI.
+- **Fitur yang belum punya layar:** tombol menyalakan Dompet/Mode nirlaba (khusus Pemilik), katalog kursus, dan form tujuan OKR. Mesinnya sudah ada (`PATCH /company`, `/courses`, `/objectives`); layarnya diminta ke tampilan di `docs/KONTRAK_FASE_3.md`.
+- **Dompet** belum mentransfer uang dan belum punya modul koperasi. EWA dicatat sebagai kasbon yang menunggu persetujuan lalu dipotong di gaji; donasi baru dicatat, belum dipotong dari gaji. Sebelum dinyalakan, minta tinjauan hukum soal EWA (OJK) dan biaya.
+- **Survei anonim tidak bisa mencegah respons ganda**, karena identitas sengaja tidak disimpan. Hasil baru tampil setelah 3 respons.
 - **Hitungan pajak dan BPJS sudah diuji dengan contoh**, tetapi wajib dicocokkan dengan konsultan pajak atau payroll lama, setidaknya 2 bulan paralel, sebelum dipakai menggaji orang.

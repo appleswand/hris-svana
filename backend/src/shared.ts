@@ -83,17 +83,32 @@ export async function ruleValue(c: Ctx, key: string, date: string) {
   return row ? Number(row.value) : fail(500, 'aturan_kosong', `Nilai aturan "${key}" belum diisi.`)
 }
 
-export async function notify(c: Ctx, userIds: string[], title: string, bodyText: string, link: string | null) {
+export async function notify(c: Ctx, userIds: string[], title: string, bodyText: string, link: string | null, companyId = c.user.company_id) {
   const at = now()
   for (const userId of userIds) {
     await run(c, 'INSERT INTO notifications (id, company_id, user_id, title, body, link, read, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
-      crypto.randomUUID(), c.user.company_id, userId, title, bodyText, link, at)
+      crypto.randomUUID(), companyId, userId, title, bodyText, link, at)
   }
 }
+
+export const adminUsers = async (c: Ctx, companyId = c.user.company_id) =>
+  (await all<{ id: string }>(c, "SELECT id FROM users WHERE company_id = ? AND active = 1 AND role IN ('admin_hr', 'owner')", companyId)).map((row) => row.id)
 
 export const usersOfEmployees = async (c: Ctx, employeeIds: string[]) => employeeIds.length
   ? (await all<{ id: string }>(c, `SELECT id FROM users WHERE active = 1 AND company_id = ? AND employee_id IN (${employeeIds.map(() => '?').join(',')})`,
     c.user.company_id, ...employeeIds)).map((row) => row.id)
   : []
+
+export const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!))
+
+/** Dokumen HTML sederhana (surat, sertifikat, bukti) di R2; dibuka lewat signedUrl yang ber-CSP sandbox. */
+export async function storeHtml(c: Ctx, folder: string, title: string, paragraphs: string[]) {
+  const html = `<!doctype html><html lang="id"><meta charset="utf-8"><title>${esc(title)}</title>
+<style>body{font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 16px;line-height:1.6;color:#1c2430}</style>
+<h1>${esc(title)}</h1>${paragraphs.map((line) => `<p>${esc(line) || '&nbsp;'}</p>`).join('')}</html>`
+  const key = `${c.user.company_id}/${folder}/${crypto.randomUUID()}.html`
+  await c.env.FILES.put(key, new TextEncoder().encode(html).buffer as ArrayBuffer, { httpMetadata: { contentType: 'text/html; charset=utf-8' } })
+  return key
+}
 
 export const pick = (data: Row, keys: string[]) => Object.fromEntries(keys.filter((key) => data[key] !== undefined).map((key) => [key, data[key]]))
