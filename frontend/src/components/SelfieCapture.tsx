@@ -13,7 +13,7 @@ type Category = { categoryName: string; score: number }
  *  Pemeriksaan berjalan di HP; tidak ada data wajah yang dikirim selain foto selfie absen. */
 export function SelfieCapture({ liveness = false, onCapture }: { liveness?: boolean; onCapture: (file: File | null, live: boolean) => void }) {
   const video = useRef<HTMLVideoElement>(null)
-  const [mode, setMode] = useState<'loading' | 'camera' | 'fallback' | 'done'>(() => typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia ? 'loading' : 'fallback')
+  const [mode, setMode] = useState<'loading' | 'camera' | 'fallback' | 'done'>(() => typeof navigator.mediaDevices?.getUserMedia === 'function' ? 'loading' : 'fallback')
   const [live, setLive] = useState(false)
   const [hint, setHint] = useState('')
   const [preview, setPreview] = useState('')
@@ -50,7 +50,7 @@ export function SelfieCapture({ liveness = false, onCapture }: { liveness?: bool
       tick()
     }
     async function start() {
-      if (!navigator.mediaDevices?.getUserMedia || !video.current) return
+      if (typeof navigator.mediaDevices?.getUserMedia !== 'function' || !video.current) return
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 } }, audio: false })
       } catch {

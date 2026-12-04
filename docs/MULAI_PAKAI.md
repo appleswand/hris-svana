@@ -26,6 +26,23 @@ Bila Anda sendiri yang mengelola HR, buat akun Admin HR untuk diri Anda dengan e
 | 7 | Organisasi → Akun pengguna | Buat akun untuk tiap karyawan, lalu pilih nama karyawannya agar akun tersambung ke data absen, cuti, dan slip. |
 | 8 | Layanan HR → Alur persetujuan | Opsional. Tanpa alur khusus, persetujuan masuk ke atasan langsung. |
 
+## KPI dan laporan harian
+
+1. Admin HR membuka **Pengembangan → Kinerja → OKR**, lalu klik **Buat tujuan dan KPI**.
+2. Untuk setiap target, pilih sumber angkanya:
+   - **Dari laporan harian**: angka diisi karyawan setiap hari, lalu dihitung setelah divalidasi atasan.
+   - **% kehadiran** atau **% tepat waktu**: dihitung otomatis dari absensi.
+   - **Diisi manual**.
+3. Isi bobot tiap target. Target dengan bobot lebih besar lebih berpengaruh pada progres.
+4. Karyawan mengisi **Laporan harian** di HP. Atasan langsung memvalidasi lewat menu yang sama (tab **Perlu validasi**) atau lewat **Pengembangan → Laporan harian**.
+
+## Pemilik: kebijakan yang mengubah hak karyawan
+
+Buka **Keuangan → Pengaturan → Kebijakan Pemilik**:
+- **Potong gaji untuk alpa dan cuti tanpa upah.** Nyalakan hanya bila aturannya tertulis di Peraturan Perusahaan atau perjanjian kerja.
+- **Wajibkan cek wajah hidup.** Minta persetujuan tertulis karyawan dulu, karena data wajah termasuk data pribadi spesifik.
+- **Unduh cadangan database.** Cadangan dibuat setiap malam. Simpan salinannya di tempat aman.
+
 ## Karyawan: pasang di HP
 
 1. Buka alamat HRIS di browser HP.
@@ -40,8 +57,9 @@ Bila Anda sendiri yang mengelola HR, buat akun Admin HR untuk diri Anda dengan e
 1. Buka **Keuangan → Penggajian** dan buat periode, misalnya `2026-12`.
 2. Klik **Hitung**, lalu periksa daftar anomali.
 3. **Bandingkan hasilnya dengan hitungan yang biasa Anda pakai**, terutama PPh 21 dan BPJS. Lakukan minimal untuk periode pertama.
-4. Bila sudah cocok, klik **Kunci**. Setelah dikunci, angka tidak bisa diubah.
-5. Unduh file transfer bank, lalu klik **Kirim slip**. Slip muncul di aplikasi karyawan.
+4. Bila sudah cocok, minta **orang lain** (Pemilik atau Admin HR lain) membuka periode itu dan klik **Setujui dan kunci**. Orang yang menghitung tidak bisa mengunci sendiri, untuk mencegah kecurangan. Setelah dikunci, angka tidak bisa diubah.
+5. Untuk bulan THR, centang **Bayarkan THR di periode ini** saat membuat periode.
+6. Unduh file transfer bank dan **jurnal akuntansi**, lalu klik **Kirim slip**. Slip muncul di aplikasi karyawan.
 
 ## Keamanan
 

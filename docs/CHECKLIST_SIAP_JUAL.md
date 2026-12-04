@@ -12,6 +12,13 @@ Status per 5 Desember 2026. Centang bila sudah selesai.
 - [x] Tes otomatis lulus di GitHub Actions pada setiap perubahan.
 - [x] Dokumen: `FITUR.md`, `PANDUAN_PASANG.md`, `MULAI_PAKAI.md`, `LISENSI.md`, draf legal di `legal/`, dan bahan halaman produk.
 
+- [x] Absensi diperketat: kamera langsung, akurasi GPS, tanda offline dan lokasi pulang, alpa otomatis, peninjauan selfie, cek wajah hidup opsional.
+- [x] Payroll lengkap: lembur, THR, prorata keluar, hari tanpa upah, PPh 21 resign, harian, dan bukan pegawai, batas JP 2026, jurnal akuntansi.
+- [x] Pemisahan tugas payroll; perubahan rekening dan gaji ditandai.
+- [x] KPI otomatis dari laporan harian dan absensi, dengan validasi atasan.
+- [x] Cadangan database harian dan header keamanan.
+- [x] Aplikasi bisa dipasang di Android dan iPhone dari browser (`APLIKASI_HP.md`).
+
 ## Wajib dikerjakan Pemilik
 
 - [ ] **Jalankan pembaruan mesin** (lihat laporan pagi). Pembaruan ini menambah tabel akun dan login kata sandi.
@@ -26,8 +33,10 @@ Status per 5 Desember 2026. Centang bila sudah selesai.
 
 ## Sebaiknya (meningkatkan nilai jual)
 
-- [ ] Kirim slip dan pemberitahuan lewat email/WhatsApp.
+- [ ] Sambungkan webhook `notification.created` ke layanan WhatsApp/email (Fonnte, Zapier, atau n8n) dengan akun Anda sendiri.
 - [ ] Pemasangan satu perintah untuk Windows, atau layanan pasang dari svana.id.
 - [ ] Demo publik dengan data contoh, agar calon pembeli bisa mencoba tanpa memasang. Tampilan sudah punya mode demo (`VITE_USE_MOCK=true`); tinggal dipasang sebagai Worker terpisah.
-- [ ] Layar yang masih kurang: kelola entitas, katalog kursus, form OKR, pengaturan fitur Pemilik (Dompet/Nirlaba), dan pesan "hasil survei muncul setelah 3 respons".
+- [ ] Layar yang masih kurang: kelola entitas, katalog kursus, pengaturan Dompet/Nirlaba, dan pesan "hasil survei muncul setelah 3 respons".
+- [ ] Google Play/App Store (`APLIKASI_HP.md`): akun developer atas nama perusahaan.
+- [ ] Verifikasi wajah dari penyedia eKYC (pencocokan identitas), bila pembeli membutuhkan.
 - [ ] Peran khusus, SSO sungguhan, sambungan akuntansi/bank.
