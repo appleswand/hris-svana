@@ -1,9 +1,10 @@
+import {directory,employeeEntity} from '../mocks/enterprise-directory'
 import { contracts, employees, positions, units } from '../mocks/data'
 import type { Employee } from '../types'
 import { endpoint, list, params } from './client'
 
 export interface EmployeeFilters {
-  search?: string; org_unit_id?: string; status?: string; page?: number;
+  search?: string; org_unit_id?: string; status?: string; employment_type?: string; entity_id?: string; per_page?:number; page?: number;
 }
 
 export type EmployeeInput = Pick<Employee, 'employee_no' | 'full_name' | 'email' | 'phone_wa' |
@@ -11,15 +12,17 @@ export type EmployeeInput = Pick<Employee, 'employee_no' | 'full_name' | 'email'
   'org_unit_id' | 'position_id' | 'work_location_id' | 'ptkp_status'>
 
 export function getEmployees(filters: EmployeeFilters = {}) {
-  return endpoint(`/employees${params({ ...filters })}`, () => list(employees.filter((employee) =>
+  return endpoint(`/employees${params({ ...filters })}`, () => list(directory().filter((employee) =>
+    (!filters.entity_id || filters.entity_id==="all" || employeeEntity(employee)===filters.entity_id) &&
     (!filters.search || `${employee.full_name} ${employee.employee_no}`.toLowerCase().includes(filters.search.toLowerCase())) &&
     (!filters.org_unit_id || employee.org_unit_id === filters.org_unit_id) &&
+    (!filters.employment_type || employee.employment_type === filters.employment_type) &&
     (!filters.status || employee.status === filters.status),
-  ), filters.page))
+  ), filters.page,filters.per_page))
 }
 
 function findEmployee(id: string) {
-  const employee = employees.find((entry) => entry.id === id)
+  const employee = directory().find((entry) => entry.id === id)
   if (!employee) throw new Error('Karyawan tidak ditemukan.')
   return employee
 }

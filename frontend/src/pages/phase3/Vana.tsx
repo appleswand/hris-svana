@@ -1,3 +1,4 @@
+import { translate } from '../../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import Markdown from 'react-markdown'
@@ -37,7 +38,7 @@ function Reply({ msg }: { msg: AssistantMessage }) {
       </div>
       {msg.sources.length > 0 && (
         <div className="stack">
-          <h3>Sumber</h3>
+          <h3>{translate("Sumber")}</h3>
           {msg.sources.map((s) => (
             <a key={s.link + s.label} className="arrow-link" href={safeSource(s.link)}>
               {s.label}
@@ -50,20 +51,20 @@ function Reply({ msg }: { msg: AssistantMessage }) {
           <h3>{a.label}</h3>
           <p>{a.summary}</p>
           {completed.includes(a.id) ? (
-            <p role="status">Usulan disetujui.</p>
+            <p role="status">{translate("Usulan disetujui.")}</p>
           ) : review === a.id ? (
             <div className="actions">
               <Action
-                label="Setujui aksi ini"
+                label={translate("Setujui aksi ini")}
                 perform={async () => {
                   await approveAssistantAction(a.id)
                   setCompleted([...completed, a.id])
                 }}
               />
-              <button onClick={() => setReview('')}>Batal</button>
+              <button onClick={() => setReview('')}>{translate("Batal")}</button>
             </div>
           ) : (
-            <button onClick={() => setReview(a.id)}>Tinjau &amp; setujui</button>
+            <button onClick={() => setReview(a.id)}>{translate("Tinjau &amp; setujui")}</button>
           )}
         </div>
       ))}
@@ -126,8 +127,8 @@ export function Vana() {
       <header className="person">
         <img className="avatar" src="/vana.png" alt="Vana" />
         <div>
-          <h1>Tanya Vana</h1>
-          <small>Jawaban AI bisa keliru. Periksa sumbernya.</small>
+          <h1>{translate("Tanya Vana")}</h1>
+          <small>{translate("Jawaban AI bisa keliru. Periksa sumbernya.")}</small>
         </div>
       </header>
       <Data query={{ ...query, data: query.data && { rows: query.data } }}>
@@ -135,7 +136,7 @@ export function Vana() {
           <>
             {!rows.length && !question && (
               <div className="stack">
-                <h2>Apa yang ingin Anda ketahui?</h2>
+                <h2>{translate("Apa yang ingin Anda ketahui?")}</h2>
                 {prompts.map((p) => (
                   <button key={p} onClick={() => void send(p)}>
                     {p}
@@ -149,7 +150,7 @@ export function Vana() {
             {question && (
               <>
                 <p>{question}</p>
-                {reply ? <Reply msg={reply} /> : <p role="status">Vana sedang menyiapkan jawaban…</p>}
+                {reply ? <Reply msg={reply} /> : <p role="status">{translate("Vana sedang menyiapkan jawaban…")}</p>}
               </>
             )}
             {error && <Failure error={error} retry={() => void send(input)} />}
@@ -160,12 +161,10 @@ export function Vana() {
                 void send(input)
               }}
             >
-              <Field label="Pertanyaan Anda">
+              <Field label={translate("Pertanyaan Anda")}>
                 <textarea value={input} onChange={(e) => setInput(e.target.value)} required />
               </Field>
-              <button className="primary" disabled={!!question || !input.trim()}>
-                Kirim pertanyaan
-              </button>
+              <button className="primary" disabled={!!question || !input.trim()}> {translate("Kirim pertanyaan")} </button>
             </form>
           </>
         )}
@@ -192,19 +191,17 @@ export function VanaPanel() {
   }, [open])
   return (
     <>
-      <button aria-label="Buka Tanya Vana" title="Tanya Vana (Ctrl/Cmd + K)" onClick={() => setOpen(true)}>
-        Vana
-      </button>
+      <button aria-label={translate("Buka Tanya Vana")} title={translate("Tanya Vana (Ctrl/Cmd + K)")} onClick={() => setOpen(true)}> {translate("Vana")} </button>
       <dialog
         ref={dialog}
         className="vana-panel"
-        aria-label="Tanya Vana"
+        aria-label={translate("Tanya Vana")}
         onCancel={() => setOpen(false)}
         onClose={() => setOpen(false)}
       >
         {open && (
           <>
-            <button onClick={() => setOpen(false)}>Tutup panel</button>
+            <button onClick={() => setOpen(false)}>{translate("Tutup panel")}</button>
             <Vana />
           </>
         )}

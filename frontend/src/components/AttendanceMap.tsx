@@ -1,3 +1,4 @@
+import { translate } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import type { WorkLocation } from '../types'
 
@@ -34,7 +35,7 @@ export function AttendanceMap({ points, office }: { points: MapPoint[]; office?:
     }).catch(() => { if (!disposed) setFailed(true) })
     return () => { disposed = true; remove() }
   }, [office, points])
-  return <><div ref={element} className="map attendance-map" aria-label="Peta titik kehadiran" />
-    {failed && <p role="status">Peta dasar tidak tersedia.</p>}
+  return <><div ref={element} className="map attendance-map" aria-label={translate("Peta titik kehadiran")} />
+    {failed && <p role="status">{translate("Peta dasar tidak tersedia.")}</p>}
   </>
 }

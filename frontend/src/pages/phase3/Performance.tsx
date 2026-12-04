@@ -1,3 +1,4 @@
+import { translate } from '../../i18n'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
@@ -20,7 +21,7 @@ export function Radar() {
   const q = useQuery({ queryKey: ['compliance'], queryFn: getCompliance })
   return (
     <>
-      <Heading title="Radar kepatuhan" description="Temuan dan tindak lanjut organisasi Anda." />
+      <Heading title={translate("Radar kepatuhan")} description={translate("Temuan dan tindak lanjut organisasi Anda.")} />
       <Data query={q}>
         {(data) =>
           data.length ? (
@@ -32,7 +33,7 @@ export function Radar() {
                     label={s}
                     icon={<Badge value={s} />}
                     tone={['red', 'amber', 'blue'][i]}
-                    caption="Temuan"
+                    caption={translate("Temuan")}
                     value={data.filter((r) => r.severity === s).length}
                   />
                 ))}
@@ -48,11 +49,9 @@ export function Radar() {
                         <Badge value={r.severity} />
                         <p>{r.detail}</p>
                         <p>
-                          {r.affected_count} terdampak · Tenggat {date(r.due_date)}
+                          {r.affected_count} {translate("terdampak · Tenggat")} {date(r.due_date)}
                         </p>
-                        <Link className="arrow-link" to={r.link}>
-                          Buka perbaikan
-                        </Link>
+                        <Link className="arrow-link" to={r.link}> {translate("Buka perbaikan")} </Link>
                       </article>
                     ))}
                 </section>
@@ -93,7 +92,7 @@ function Tree({
                     {k.title} · {k.current} / {k.target} {k.unit}
                   </summary>
                   <Form
-                    title="Check-in key result"
+                    title={translate("Check-in key result")}
                     inputs={[{ key: 'current', label: 'Capaian terbaru', type: 'number', value: k.current }]}
                     submit={(f) => checkInKr(o.id, k.id, Number(value(f, 'current')))}
                   />
@@ -120,7 +119,7 @@ export function Performance() {
   const tabs = ['Siklus', 'OKR', 'Penilaian 360', 'Kalibrasi']
   return (
     <>
-      <Heading title="Kinerja" />
+      <Heading title={translate("Kinerja")} />
       <nav className="actions">
         {tabs.map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
@@ -158,7 +157,7 @@ export function Performance() {
               return (
                 <>
                   {cycle && (
-                    <Field label="Siklus penilaian">
+                    <Field label={translate("Siklus penilaian")}>
                       <select value={cycle.id} onChange={(e) => setId(e.target.value)}>
                         {data.cycles.map((c) => (
                           <option key={c.id} value={c.id}>
@@ -185,7 +184,7 @@ export function Performance() {
                           </ol>
                           {stages.indexOf(cycle.stage) < 4 && (
                             <Action
-                              label="Lanjutkan tahap siklus"
+                              label={translate("Lanjutkan tahap siklus")}
                               perform={() =>
                                 saveCycle(
                                   { ...cycle, stage: stages[stages.indexOf(cycle.stage) + 1] },
@@ -197,7 +196,7 @@ export function Performance() {
                         </section>
                       )}
                       <Form
-                        title="Buat siklus"
+                        title={translate("Buat siklus")}
                         inputs={[
                           { key: 'name', label: 'Nama siklus' },
                           { key: 'start', label: 'Tanggal mulai', type: 'date' },
@@ -216,7 +215,7 @@ export function Performance() {
                   )}
                   {tab === 'OKR' && (
                     <section className="panel section" id="okr">
-                      <h2>Pohon OKR</h2>
+                      <h2>{translate("Pohon OKR")}</h2>
                       {data.objectives.length ? (
                         <Tree rows={data.objectives} />
                       ) : (
@@ -226,7 +225,7 @@ export function Performance() {
                   )}
                   {tab === 'Penilaian 360' && cycle && (
                     <>
-                      <Field label="Karyawan yang dinilai">
+                      <Field label={translate("Karyawan yang dinilai")}>
                         <select value={employee} onChange={(e) => setPerson(e.target.value)}>
                           {choices.map((p) => (
                             <option key={p.value} value={p.value}>
@@ -237,7 +236,7 @@ export function Performance() {
                       </Field>
                       <Form
                         key={cycle.id + employee}
-                        title="Penilaian 360"
+                        title={translate("Penilaian 360")}
                         inputs={[
                           {
                             key: 'kind',
@@ -268,7 +267,7 @@ export function Performance() {
                         }
                       />
                       <section className="panel section">
-                        <h2>Ringkasan bukti</h2>
+                        <h2>{translate("Ringkasan bukti")}</h2>
                         <Badge value="Saran AI" />
                         {evidence ? (
                           <>
@@ -293,7 +292,7 @@ export function Performance() {
                         )}
                       </section>
                       <Form
-                        title="Catatan 1-on-1"
+                        title={translate("Catatan 1-on-1")}
                         inputs={[{ key: 'note', label: 'Catatan pertemuan', type: 'textarea' }]}
                         submit={(f) =>
                           saveMeeting({
@@ -305,9 +304,9 @@ export function Performance() {
                         }
                       />
                       <section className="panel section">
-                        <h2>Riwayat evaluasi</h2>
+                        <h2>{translate("Riwayat evaluasi")}</h2>
                         <Table
-                          headings={['Penilai', 'Skor', 'Komentar']}
+                          headings={[translate("Penilai"), translate("Skor"), translate("Komentar")]}
                           numeric={[1]}
                           rows={data.reviews
                             .filter((r) => r.employee_id === employee && r.cycle_id === cycle.id)
@@ -330,8 +329,8 @@ export function Performance() {
                   )}
                   {tab === 'Kalibrasi' && cycle && (
                     <section className="panel section">
-                      <h2>Kalibrasi 9-box</h2>
-                      <p>Pilih atau seret kartu karyawan, lalu pilih kotak tujuan.</p>
+                      <h2>{translate("Kalibrasi 9-box")}</h2>
+                      <p>{translate("Pilih atau seret kartu karyawan, lalu pilih kotak tujuan.")}</p>
                       {error && <p role="alert">{error}</p>}
                       {!board.length && <Missing text="Belum ada entri kalibrasi" />}
                       <div className="nine-box">
@@ -345,8 +344,7 @@ export function Performance() {
                                 void move(e.dataTransfer.getData('employee'), per, pot)
                               }}
                             >
-                              <h3>
-                                Kinerja {per} · Potensi {pot}
+                              <h3> {translate("Kinerja")} {per} {translate("· Potensi")} {pot}
                               </h3>
                               {board
                                 .filter((r) => r.potential === pot && r.performance === per)
@@ -362,7 +360,7 @@ export function Performance() {
                                   </button>
                                 ))}
                               {moving && (
-                                <button onClick={() => void move(moving, per, pot)}>Tempatkan di sini</button>
+                                <button onClick={() => void move(moving, per, pot)}>{translate("Tempatkan di sini")}</button>
                               )}
                             </section>
                           )),

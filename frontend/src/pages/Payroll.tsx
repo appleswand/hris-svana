@@ -1,3 +1,6 @@
+import {ResultPages} from '../components/Pagination'
+import {useScopedPage} from '../components/use-scoped-page'
+import { translate } from '../i18n'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
@@ -19,16 +22,16 @@ export function Payroll() {
   } })
   const edit = me.role === 'admin_hr'
   return <>
-    <Heading title="Penggajian" description="Kelola dan tinjau penggajian per periode." />
+    <Heading title={translate("Penggajian")} description={translate("Kelola dan tinjau penggajian per periode.")} />
     <section className="panel section"><h2>{edit ? '1. Pilih periode' : 'Periode penggajian'}</h2>
       {edit && <form className="filters" onSubmit={(e) => { e.preventDefault(); create.mutate(period) }}>
-        <Field label="Periode baru" field="period" error={create.error}><input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} required /></Field>
-        <button className="primary" disabled={create.isPending}>Buat periode</button>
+        <Field label={translate("Periode baru")} field="period" error={create.error}><input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} required /></Field>
+        <button className="primary" disabled={create.isPending}>{translate("Buat periode")}</button>
       </form>}
       {create.error && <Failure error={create.error} />}
       <Data query={query}>{({ data }) => <>
-        <Table headings={['Periode','Status','Karyawan','Gaji bersih','Tindakan']} numeric={[2,3]} rows={data.map((run) => ({
-          id: run.id, cells: [periodLabel(run.period), <Badge value={run.status} />, run.employee_count, rupiah(run.total_net), <button onClick={() => setId(run.id)}>Lihat periode</button>],
+        <Table headings={[translate("Periode"),translate("Status"),translate("Karyawan"),translate("Gaji bersih"),translate("Tindakan")]} numeric={[2,3]} rows={data.map((run) => ({
+          id: run.id, cells: [periodLabel(run.period), <Badge value={run.status} />, run.employee_count, rupiah(run.total_net), <button onClick={() => setId(run.id)}>{translate("Lihat periode")}</button>],
         }))} />
         {data.find((item) => item.id === id) && <PayrollRunPanel key={id} run={data.find((item) => item.id === id)!} edit={edit} />}
       </>}</Data>
@@ -41,7 +44,8 @@ function PayrollRunPanel({ run, edit }: { run: PayrollRun; edit: boolean }) {
   const [step, setStep] = useState(edit && run.status === 'draf' ? 2 : 3)
   const [confirm, setConfirm] = useState(false)
   const anomalies = useQuery({ queryKey: ['anomalies', run.id], queryFn: () => getAnomalies(run.id) })
-  const slips = useQuery({ queryKey: ['run-slips', run.id], queryFn: () => getRunPayslips(run.id), enabled: step === 3 })
+  const [listPage,setListPage]=useScopedPage(run.id)
+  const slips = useQuery({ queryKey: ['run-slips', run.id,listPage], queryFn: () => getRunPayslips(run.id,listPage), enabled: step === 3 })
   const people = useQuery({ queryKey: ['employees'], queryFn: () => getEmployees(), enabled: step === 3 })
   const refresh = () => Promise.all([client.invalidateQueries({ queryKey: ['payroll'] }), client.invalidateQueries({ queryKey: ['anomalies', run.id] }), client.invalidateQueries({ queryKey: ['run-slips', run.id] })])
   const mutation = useMutation({ mutationFn: async (action: 'calculate' | 'lock' | 'send-payslips' | 'bank') => {
@@ -56,26 +60,26 @@ function PayrollRunPanel({ run, edit }: { run: PayrollRun; edit: boolean }) {
   const blocked = !anomalies.data || anomalies.data.data.some((item) => item.severity === 'kritis' && !item.resolved)
   const locked = run.status === 'dikunci' || run.status === 'dibayar'
   return <section className="section run"><div className="section-head"><h2>{periodLabel(run.period)}</h2><Badge value={run.status} /></div>
-    <nav className="actions" aria-label="Langkah penggajian">{['Hitung','Tinjau','Anomali','Selesaikan'].map((label, i) => <button key={label} aria-current={step === i + 2 ? 'step' : undefined} onClick={() => { mutation.reset(); setStep(i + 2) }}>{i + 2}. {label}</button>)}</nav>
+    <nav className="actions" aria-label={translate("Langkah penggajian")}>{['Hitung','Tinjau','Anomali','Selesaikan'].map((label, i) => <button key={label} aria-current={step === i + 2 ? 'step' : undefined} onClick={() => { mutation.reset(); setStep(i + 2) }}>{i + 2}. {label}</button>)}</nav>
     {mutation.error && <Failure error={mutation.error} />}
     {resolve.error && <Failure error={resolve.error} />}
-    {mutation.isSuccess && mutation.variables === 'send-payslips' && <p role="status">Permintaan pengiriman slip berhasil.</p>}
-    {step === 2 && <><h3>Hitung penggajian</h3>{edit && <button className="primary" disabled={mutation.isPending || run.status !== 'draf'} onClick={() => mutation.mutate('calculate')}>{mutation.isPending ? 'Sedang menghitung…' : 'Hitung'}</button>}{mutation.isPending && <progress aria-label="Menghitung penggajian" />}</>}
+    {mutation.isSuccess && mutation.variables === 'send-payslips' && <p role="status">{translate("Permintaan pengiriman slip berhasil.")}</p>}
+    {step === 2 && <><h3>{translate("Hitung penggajian")}</h3>{edit && <button className="primary" disabled={mutation.isPending || run.status !== 'draf'} onClick={() => mutation.mutate('calculate')}>{mutation.isPending ? 'Sedang menghitung…' : 'Hitung'}</button>}{mutation.isPending && <progress aria-label={translate("Menghitung penggajian")} />}</>}
     {step === 3 && <><dl className="summary">
-      <div><dt>Bruto</dt><dd>{rupiah(run.total_gross)}</dd></div><div><dt>Gaji bersih</dt><dd>{rupiah(run.total_net)}</dd></div>
-      <div><dt>PPh 21</dt><dd>{rupiah(run.total_pph21)}</dd></div><div><dt>BPJS perusahaan</dt><dd>{rupiah(run.total_bpjs_company)}</dd></div><div><dt>BPJS karyawan</dt><dd>{rupiah(run.total_bpjs_employee)}</dd></div>
-    </dl><Data query={slips}>{({ data }) => <Table headings={['Karyawan','Bruto','Gaji bersih','PPh 21']} numeric={[1,2,3]} rows={data.map((slip) => ({
+      <div><dt>{translate("Bruto")}</dt><dd>{rupiah(run.total_gross)}</dd></div><div><dt>{translate("Gaji bersih")}</dt><dd>{rupiah(run.total_net)}</dd></div>
+      <div><dt>{translate("PPh 21")}</dt><dd>{rupiah(run.total_pph21)}</dd></div><div><dt>{translate("BPJS perusahaan")}</dt><dd>{rupiah(run.total_bpjs_company)}</dd></div><div><dt>{translate("BPJS karyawan")}</dt><dd>{rupiah(run.total_bpjs_employee)}</dd></div>
+    </dl><ResultPages meta={slips.data?.meta} onPage={setListPage}/><Data query={slips}>{({ data }) => <Table headings={[translate("Karyawan"),translate("Bruto"),translate("Gaji bersih"),translate("PPh 21")]} numeric={[1,2,3]} rows={data.map((slip) => ({
       id: slip.id, cells: [people.data?.data.find((person) => person.id === slip.employee_id)?.full_name ?? '—', rupiah(slip.gross), rupiah(slip.net), rupiah(slip.pph21)],
     }))} />}</Data></>}
-    {step === 4 && <Data query={anomalies}>{({ data }) => <Table headings={['Tingkat','Temuan','Tindakan']} rows={data.map((item) => ({
-      id: item.id, cells: [<Badge value={item.severity} />, item.message, item.resolved ? 'Selesai' : edit && <button disabled={locked || resolve.isPending} onClick={() => resolve.mutate(item.id)}>Tandai selesai</button>],
-    }))} empty="Tidak ada anomali" />}</Data>}
+    {step === 4 && <Data query={anomalies}>{({ data }) => <Table headings={[translate("Tingkat"),translate("Temuan"),translate("Tindakan")]} rows={data.map((item) => ({
+      id: item.id, cells: [<Badge value={item.severity} />, item.message, item.resolved ? 'Selesai' : edit && <button disabled={locked || resolve.isPending} onClick={() => resolve.mutate(item.id)}>{translate("Tandai selesai")}</button>],
+    }))} empty={translate("Tidak ada anomali")} />}</Data>}
     {step === 5 && <><div className="actions">
-      {edit && <button className="primary" disabled={blocked || mutation.isPending || !['dihitung','ditinjau'].includes(run.status)} onClick={() => setConfirm(true)}>Kunci</button>}
-      <button disabled={!locked || mutation.isPending} onClick={() => mutation.mutate('bank')}>Unduh file transfer bank</button>
-      {edit && <button disabled={!locked || mutation.isPending} onClick={() => mutation.mutate('send-payslips')}>Kirim slip</button>}
-    </div>{blocked && <p>Selesaikan peninjauan anomali kritis sebelum mengunci periode.</p>}
-      <ConfirmDialog open={confirm} title="Kunci periode penggajian?" description={periodLabel(run.period)} onCancel={() => setConfirm(false)} onConfirm={() => mutation.mutate('lock')} busy={mutation.isPending} />
+      {edit && <button className="primary" disabled={blocked || mutation.isPending || !['dihitung','ditinjau'].includes(run.status)} onClick={() => setConfirm(true)}>{translate("Kunci")}</button>}
+      <button disabled={!locked || mutation.isPending} onClick={() => mutation.mutate('bank')}>{translate("Unduh file transfer bank")}</button>
+      {edit && <button disabled={!locked || mutation.isPending} onClick={() => mutation.mutate('send-payslips')}>{translate("Kirim slip")}</button>}
+    </div>{blocked && <p>{translate("Selesaikan peninjauan anomali kritis sebelum mengunci periode.")}</p>}
+      <ConfirmDialog open={confirm} title={translate("Kunci periode penggajian?")} description={periodLabel(run.period)} onCancel={() => setConfirm(false)} onConfirm={() => mutation.mutate('lock')} busy={mutation.isPending} />
     </>}
   </section>
 }
@@ -88,8 +92,8 @@ export function PayComponents() {
     mutationFn: ({ id, input }: { id: string; input: { taxable: boolean; recurring: boolean } }) => updatePayComponent(id, input),
     onSuccess: () => client.invalidateQueries({ queryKey: ['components'] }),
   })
-  return <><Heading title="Komponen gaji" description="Atribut pendapatan dan potongan." />
-    <section className="panel section">{update.error && <Failure error={update.error} />}<Data query={query}>{({ data }) => <Table headings={['Komponen','Jenis','Kena pajak','Berulang']} rows={data.map((item) => ({
+  return <><Heading title={translate("Komponen gaji")} description={translate("Atribut pendapatan dan potongan.")} />
+    <section className="panel section">{update.error && <Failure error={update.error} />}<Data query={query}>{({ data }) => <Table headings={[translate("Komponen"),translate("Jenis"),translate("Kena pajak"),translate("Berulang")]} rows={data.map((item) => ({
       id: item.id, cells: [item.name, <Badge value={item.kind} />, ...(['taxable','recurring'] as const).map((key) => {
         const value = item[key]
         return me.role === 'admin_hr'
@@ -105,12 +109,12 @@ export function Reports() {
   const [kind, setKind] = useState<'pph21' | 'bpjs'>('pph21')
   const [period, setPeriod] = useState('2026-11')
   const query = useQuery({ queryKey: ['report', kind, period], queryFn: () => getReport(kind, period), enabled: !!period })
-  return <><Heading title="Laporan" description="Laporan PPh 21 dan BPJS per periode." />
+  return <><Heading title={translate("Laporan")} description={translate("Laporan PPh 21 dan BPJS per periode.")} />
     <section className="panel section"><div className="filters">
-      <Field label="Jenis laporan"><select value={kind} onChange={(e) => setKind(e.target.value === 'bpjs' ? 'bpjs' : 'pph21')}><option value="pph21">PPh 21</option><option value="bpjs">BPJS</option></select></Field>
-      <Field label="Periode"><input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} /></Field>
-      <button disabled={!query.data?.data.length} onClick={() => exportCsv(['Komponen','Jumlah'], query.data?.data.map((item) => [item.name, String(item.amount)]) ?? [], `${kind}-${period}.csv`)}>Unduh CSV</button>
-    </div>{period ? <Data query={query}>{({ data }) => <Table headings={['Komponen','Jumlah']} numeric={[1]} rows={data.map((item) => ({ id: item.name, cells: [item.name, rupiah(item.amount)] }))} />}</Data> : <Empty title="Pilih periode laporan" />}</section>
+      <Field label={translate("Jenis laporan")}><select value={kind} onChange={(e) => setKind(e.target.value === 'bpjs' ? 'bpjs' : 'pph21')}><option value="pph21">{translate("PPh 21")}</option><option value="bpjs">{translate("BPJS")}</option></select></Field>
+      <Field label={translate("Periode")}><input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} /></Field>
+      <button disabled={!query.data?.data.length} onClick={() => exportCsv(['Komponen','Jumlah'], query.data?.data.map((item) => [item.name, String(item.amount)]) ?? [], `${kind}-${period}.csv`)}>{translate("Unduh CSV")}</button>
+    </div>{period ? <Data query={query}>{({ data }) => <Table headings={[translate("Komponen"),translate("Jumlah")]} numeric={[1]} rows={data.map((item) => ({ id: item.name, cells: [item.name, rupiah(item.amount)] }))} />}</Data> : <Empty title={translate("Pilih periode laporan")} />}</section>
   </>
 }
 
@@ -119,10 +123,10 @@ export function Payslips() {
   const [period, setPeriod] = useState('')
   const query = useQuery({ queryKey: ['my-slips', me.employee_id, period],
     queryFn: () => getMyPayslips(me.employee_id ?? '', period), enabled: !!me.employee_id })
-  return <><Heading title="Slip gaji" description="Rincian pendapatan dan potongan Anda." />
-    <section className="panel section"><Field label="Periode"><input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} /></Field>
-      {!me.employee_id ? <Empty title="Profil karyawan belum tersedia" /> : <Data query={query}>{({ data }) => data.length ? data.map((slip) =>
-        <PayslipCard key={slip.id} id={slip.id} />) : <Empty title="Belum ada slip untuk periode ini" action={period && <button onClick={() => setPeriod('')}>Lihat semua periode</button>} />}</Data>}
+  return <><Heading title={translate("Slip gaji")} description={translate("Rincian pendapatan dan potongan Anda.")} />
+    <section className="panel section"><Field label={translate("Periode")}><input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} /></Field>
+      {!me.employee_id ? <Empty title={translate("Profil karyawan belum tersedia")} /> : <Data query={query}>{({ data }) => data.length ? data.map((slip) =>
+        <PayslipCard key={slip.id} id={slip.id} />) : <Empty title={translate("Belum ada slip untuk periode ini")} action={period && <button onClick={() => setPeriod('')}>{translate("Lihat semua periode")}</button>} />}</Data>}
     </section>
   </>
 }
@@ -131,11 +135,11 @@ function PayslipCard({ id }: { id: string }) {
   const query = useQuery({ queryKey: ['payslip', id], queryFn: () => getPayslip(id) })
   return <Data query={query}>{(slip) => <article className="stack slip">
     <h2>{periodLabel(slip.period)}</h2><dl className="summary">
-      <div><dt>Pendapatan bruto</dt><dd>{rupiah(slip.gross)}</dd></div>
-      <div><dt>PPh 21</dt><dd>{rupiah(slip.pph21)}</dd></div><div><dt>Gaji bersih</dt><dd>{rupiah(slip.net)}</dd></div>
+      <div><dt>{translate("Pendapatan bruto")}</dt><dd>{rupiah(slip.gross)}</dd></div>
+      <div><dt>{translate("PPh 21")}</dt><dd>{rupiah(slip.pph21)}</dd></div><div><dt>{translate("Gaji bersih")}</dt><dd>{rupiah(slip.net)}</dd></div>
     </dl>
-    {slip.lines.map((line) => <details key={line.component_id}><summary><span>{line.name} <small>{line.kind}</small></span><strong>{rupiah(line.amount)}</strong></summary><p><strong>Asal angka ini</strong><br />{line.explanation}</p></details>)}
-    {slip.pdf_url ? <a className="button" href={slip.pdf_url} download>Unduh PDF</a> : <p>PDF belum tersedia untuk periode ini.</p>}
-    <Link className="arrow-link" to="/app">Kembali ke beranda</Link>
+    {slip.lines.map((line) => <details key={line.component_id}><summary><span>{line.name} <small>{line.kind}</small></span><strong>{rupiah(line.amount)}</strong></summary><p><strong>{translate("Asal angka ini")}</strong><br />{line.explanation}</p></details>)}
+    {slip.pdf_url ? <a className="button" href={slip.pdf_url} download>{translate("Unduh PDF")}</a> : <p>{translate("PDF belum tersedia untuk periode ini.")}</p>}
+    <Link className="arrow-link" to="/app">{translate("Kembali ke beranda")}</Link>
   </article>}</Data>
 }

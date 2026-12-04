@@ -5,10 +5,10 @@ import { endpoint, list, params } from './client'
 export const getLeaveTypes = () => endpoint('/leave-types', () => list(leaveTypes))
 export const getBalances = (employee_id: string) =>
   endpoint(`/leave-balances${params({ employee_id })}`, () => list(leaveBalances.filter((item) => item.employee_id === employee_id)))
-export const getLeaves = (filters: { employee_id?: string; status?: string } = {}) =>
+export const getLeaves = (filters: { employee_id?: string; status?: string; page?:number; per_page?:number } = {}) =>
   endpoint(`/leave-requests${params(filters)}`, () => list(leaves.filter((item) =>
     (!filters.employee_id || item.employee_id === filters.employee_id) && (!filters.status || item.status === filters.status),
-  )))
+  ),filters.page,filters.per_page))
 
 export type LeaveInput = Pick<LeaveRequest, 'leave_type_id' | 'start_date' | 'end_date' | 'reason'>
 export function createLeave(input: LeaveInput, employeeId: string, attachment?: File) {

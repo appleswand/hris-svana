@@ -71,3 +71,20 @@ Tipe baru berada di `src/types/draft/phase3.ts`. Semua endpoint berikut relatif 
 | Nirlaba | GET `/nonprofit/workspace` berisi volunteers, payments dan reports. POST/PATCH `/volunteers[/:id]`, POST `/activity-pay`. DonorReport memuat period, program, volunteers, activities dan honor_total. Laporan demo adalah snapshot contoh. |
 
 Angka, bukti, jawaban Vana, materi dan sertifikat demo disediakan untuk pengujian UI. Integrasi produksi memerlukan implementasi dan kesepakatan kontrak backend di atas.
+
+## Fase 4 · Enterprise
+
+Kontrak frontend berada di `src/types/draft/enterprise.ts`. Semua endpoint berikut memakai prefiks `/api/v1`. Respons daftar memakai `data` dan `meta` dengan `page`, `per_page`, dan `total`. Backend menentukan entitas yang boleh diakses oleh pengguna dan memeriksa izin pada setiap operasi.
+
+| Area | Usulan kontrak |
+| --- | --- |
+| Entitas | GET /entities dan GET /consolidated-summary?entity_id=all atau ID entitas. Totals berisi metrik yang sama dengan setiap baris. Turnover berupa persen. |
+| Analitik | GET /analytics/attrition dan GET /simulations menerima entity_id. POST /simulations/preview menerima name dan inputs; POST /simulations menyimpan preview_id. Rincian biaya per entitas dan unit berisi name, before, after. Seluruh hasil dan bobot faktor berasal dari backend. |
+| Integrasi | GET /integrations; PATCH /integrations/:id dengan active. Provider yang memerlukan otorisasi eksternal membutuhkan alur tambahan dari backend. |
+| Peran | GET/POST /role-definitions dan PUT /role-definitions/:id. Pratinjau menggunakan data fiktif. Backend menetapkan izin efektif dan menerapkan penyamaran. |
+| Audit | GET /audit-logs dengan actor, action, entity, entity_id (cakupan organisasi), from, to, page dan per_page. entity pada baris adalah jenis objek; entity_id pada baris adalah ID objek audit. Ekspor menelusuri semua halaman sesuai filter. |
+| Privasi | GET /privacy dan GET /me/privacy mengembalikan grup requests, consents, incidents yang dipaginasi serta retention. POST /me/privacy/requests menerima kind dan detail untuk uraian koreksi. PATCH /privacy/requests/:id mencatat penanganan. PUT /privacy/retention dan POST /privacy/incidents menyimpan aturan serta insiden. Tenggat contoh berasal dari fixture. |
+| SSO | GET/PUT /sso/settings bertukar providers dan two_step_roles. Penegakan autentikasi Google/Microsoft dan dua langkah dilakukan oleh layanan identitas. |
+| Branding | GET/PUT /branding. Domain, URL logo HTTPS, warna dan nama pengirim dapat dipratinjau. Verifikasi DNS dan pengiriman email memerlukan layanan organisasi. |
+| Pengembang | GET /developer mengembalikan metadata keys dan hooks. POST /developer/keys mengembalikan secret sekali. DELETE /developer/keys/:id mencabut kunci. POST /developer/webhooks menerima url dan events. PATCH /developer/webhooks/:id mengubah active. POST /developer/webhooks/:id/test mengisi last_status. Pengiriman berjalan di backend. |
+| Daftar besar | GET /employees menerima employment_type, entity_id, page, per_page; attendance, leave-requests, payroll-runs/:id/payslips dan inventaris mendukung paginasi. Parameter entity_id=all memilih cakupan gabungan yang diizinkan. |

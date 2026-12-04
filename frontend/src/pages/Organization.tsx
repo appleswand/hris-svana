@@ -1,3 +1,4 @@
+import { translate } from '../i18n'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -13,7 +14,7 @@ export function Organization() {
   const positions = useQuery({ queryKey: ['positions'], queryFn: getPositions })
   const [unit, setUnit] = useState('')
   const members = useQuery({ queryKey: ['org-members', unit], queryFn: () => getEmployees({ org_unit_id: unit }), enabled: !!unit })
-  return <><Heading title="Struktur organisasi" description="Unit, jabatan, dan anggota tim." />
+  return <><Heading title={translate("Struktur organisasi")} description={translate("Unit, jabatan, dan anggota tim.")} />
     <section className="panel section"><Data query={units}>{({ data }) => <Data query={positions}>{({ data: roles }) => {
       function tree(parent: string | null, seen: string[] = []) {
         return <ul className="org-tree">{data.filter((item) => item.parent_id === parent && !seen.includes(item.id)).map((item) =>
@@ -22,9 +23,9 @@ export function Organization() {
             {data.some((child) => child.parent_id === item.id) && tree(item.id, [...seen, item.id])}
           </li>)}</ul>
       }
-      return data.length ? tree(null) : <Empty title="Belum ada unit kerja" />
+      return data.length ? tree(null) : <Empty title={translate("Belum ada unit kerja")} />
     }}</Data>}</Data></section>
-    {unit && <section className="panel section"><h2>Anggota unit</h2><Data query={members}>{({ data }) => <Table headings={['Nama','Nomor karyawan']} rows={data.map((item) => ({ id: item.id, cells: [<Link to={`/admin/karyawan/${item.id}`}>{item.full_name}</Link>, item.employee_no] }))} />}</Data></section>}
+    {unit && <section className="panel section"><h2>{translate("Anggota unit")}</h2><Data query={members}>{({ data }) => <Table headings={[translate("Nama"),translate("Nomor karyawan")]} rows={data.map((item) => ({ id: item.id, cells: [<Link to={`/admin/karyawan/${item.id}`}>{item.full_name}</Link>, item.employee_no] }))} />}</Data></section>}
   </>
 }
 
@@ -39,26 +40,26 @@ export function CompanySettings() {
     setEditing(false)
     await Promise.all([client.invalidateQueries({ queryKey: ['session'] }), client.invalidateQueries({ queryKey: ['dashboard'] })])
   } })
-  return <><Heading title="Pengaturan perusahaan" /><section className="panel section"><div className="section-head"><h2>Profil perusahaan</h2>
+  return <><Heading title={translate("Pengaturan perusahaan")} /><section className="panel section"><div className="section-head"><h2>{translate("Profil perusahaan")}</h2>
     {me.role === 'admin_hr' && <button onClick={() => setEditing(!editing)}>{editing ? 'Batal' : 'Ubah profil'}</button>}</div>
     {editing && <form className="form-grid" onSubmit={(e) => {
       e.preventDefault()
       const data = new FormData(e.currentTarget)
       save.mutate({ name: String(data.get('name')), payroll_cutoff_day: Number(data.get('payroll_cutoff_day')) })
     }}>
-      <Field label="Nama perusahaan" field="name" error={save.error}><input name="name" defaultValue={me.company.name} required /></Field>
-      <Field label="Tanggal tutup payroll" field="payroll_cutoff_day" error={save.error}><input name="payroll_cutoff_day" type="number" min="1" max="31" defaultValue={me.company.payroll_cutoff_day} required /></Field>
+      <Field label={translate("Nama perusahaan")} field="name" error={save.error}><input name="name" defaultValue={me.company.name} required /></Field>
+      <Field label={translate("Tanggal tutup payroll")} field="payroll_cutoff_day" error={save.error}><input name="payroll_cutoff_day" type="number" min="1" max="31" defaultValue={me.company.payroll_cutoff_day} required /></Field>
       {save.error && <Failure error={save.error} />}
-      <div className="actions"><button className="primary" disabled={save.isPending}>Simpan</button></div>
+      <div className="actions"><button className="primary" disabled={save.isPending}>{translate("Simpan")}</button></div>
     </form>}
-    <dl className="summary"><div><dt>Nama</dt><dd>{me.company.name}</dd></div><div><dt>NPWP</dt><dd><MaskedText value={me.company.npwp_masked} /></dd></div>
-      <div><dt>Zona waktu</dt><dd>{me.company.timezone}</dd></div><div><dt>Tanggal tutup payroll</dt><dd>{me.company.payroll_cutoff_day}</dd></div></dl>
+    <dl className="summary"><div><dt>{translate("Nama")}</dt><dd>{me.company.name}</dd></div><div><dt>{translate("NPWP")}</dt><dd><MaskedText value={me.company.npwp_masked} /></dd></div>
+      <div><dt>{translate("Zona waktu")}</dt><dd>{me.company.timezone}</dd></div><div><dt>{translate("Tanggal tutup payroll")}</dt><dd>{me.company.payroll_cutoff_day}</dd></div></dl>
   </section>
-    <section className="panel section"><h2>Kalender libur</h2><Field label="Tahun"><select value={year} onChange={(e) => setYear(e.target.value)}><option>2026</option><option>2027</option></select></Field>
-      {import.meta.env.VITE_USE_MOCK !== 'false' && <p>Contoh kalender untuk demo.</p>}
-      <Data query={holidays}>{({ data }) => <Table headings={['Tanggal','Nama','Jenis']} empty={`Belum ada kalender libur ${year}`} rows={data.map((item) => ({ id: item.date, cells: [date(item.date), item.name, <Badge value={item.kind} />] }))} />}</Data>
+    <section className="panel section"><h2>{translate("Kalender libur")}</h2><Field label={translate("Tahun")}><select value={year} onChange={(e) => setYear(e.target.value)}><option>2026</option><option>2027</option></select></Field>
+      {import.meta.env.VITE_USE_MOCK !== 'false' && <p>{translate("Contoh kalender untuk demo.")}</p>}
+      <Data query={holidays}>{({ data }) => <Table headings={[translate("Tanggal"),translate("Nama"),translate("Jenis")]} empty={`Belum ada kalender libur ${year}`} rows={data.map((item) => ({ id: item.date, cells: [date(item.date), item.name, <Badge value={item.kind} />] }))} />}</Data>
     </section>
-    <section className="panel section"><h2>Jenis cuti</h2><Data query={types}>{({ data }) => <Table headings={['Jenis','Lampiran wajib']} rows={data.map((item) => ({ id: item.id, cells: [item.name, item.requires_attachment ? 'Ya' : 'Tidak'] }))} />}</Data></section>
+    <section className="panel section"><h2>{translate("Jenis cuti")}</h2><Data query={types}>{({ data }) => <Table headings={[translate("Jenis"),translate("Lampiran wajib")]} rows={data.map((item) => ({ id: item.id, cells: [item.name, item.requires_attachment ? 'Ya' : 'Tidak'] }))} />}</Data></section>
   </>
 }
 
@@ -72,23 +73,23 @@ export function Profile({ logout }: { logout: () => void }) {
   })
   const employee = useQuery({ queryKey: ['employee', id], queryFn: () => getEmployee(id), enabled: !!id })
   const contracts = useQuery({ queryKey: ['contracts', id], queryFn: () => getContracts(id), enabled: !!id })
-  return <><Heading title="Profil Anda" /><section className="panel section">
+  return <><Heading title={translate("Profil Anda")} /><section className="panel section">
     <div className="person">{employee.data?.photo_url ? <img className="avatar" src={employee.data.photo_url} alt="" /> : <span className="avatar">{initials(me.full_name)}</span>}
       <div><strong>{me.full_name}</strong><small>{me.company.name}</small></div></div>
-    {id && <Field label="Ganti foto profil" field="photo" error={photo.error}><input type="file" accept="image/*" disabled={photo.isPending} onChange={(e) => {
+    {id && <Field label={translate("Ganti foto profil")} field="photo" error={photo.error}><input type="file" accept="image/*" disabled={photo.isPending} onChange={(e) => {
       const file = e.target.files?.[0]
       if (file) photo.mutate(file)
       e.target.value = ''
     }} /></Field>}
     {photo.error && <Failure error={photo.error} />}
-    {photo.isSuccess && <p role="status">Foto profil diperbarui.</p>}
+    {photo.isSuccess && <p role="status">{translate("Foto profil diperbarui.")}</p>}
     {id ? <Data query={employee}>{(person) => <dl className="summary">
-      <div><dt>Nomor karyawan</dt><dd>{person.employee_no}</dd></div><div><dt>Email</dt><dd>{person.email ?? '—'}</dd></div>
-      <div><dt>NIK</dt><dd><MaskedText value={person.nik_masked} /></dd></div><div><dt>NPWP</dt><dd><MaskedText value={person.npwp_masked} /></dd></div>
-      <div><dt>Rekening</dt><dd><MaskedText value={person.bank_account_masked} /></dd></div>
-    </dl>}</Data> : <Empty title="Profil karyawan belum tersedia" />}
+      <div><dt>{translate("Nomor karyawan")}</dt><dd>{person.employee_no}</dd></div><div><dt>{translate("Email")}</dt><dd>{person.email ?? '—'}</dd></div>
+      <div><dt>{translate("NIK")}</dt><dd><MaskedText value={person.nik_masked} /></dd></div><div><dt>{translate("NPWP")}</dt><dd><MaskedText value={person.npwp_masked} /></dd></div>
+      <div><dt>{translate("Rekening")}</dt><dd><MaskedText value={person.bank_account_masked} /></dd></div>
+    </dl>}</Data> : <Empty title={translate("Profil karyawan belum tersedia")} />}
   </section>
-    {id && <section className="panel section"><h2>Kontrak</h2><Data query={contracts}>{({ data }) => <Table headings={['Jenis','Mulai','Berakhir']} rows={data.map((item) => ({ id: item.id, cells: [item.type, date(item.start_date), date(item.end_date)] }))} />}</Data></section>}
-    <button className="full" onClick={logout}>Keluar</button>
+    {id && <section className="panel section"><h2>{translate("Kontrak")}</h2><Data query={contracts}>{({ data }) => <Table headings={[translate("Jenis"),translate("Mulai"),translate("Berakhir")]} rows={data.map((item) => ({ id: item.id, cells: [item.type, date(item.start_date), date(item.end_date)] }))} />}</Data></section>}
+    <Link className="button full" to="/app/privasi">{translate("Pusat privasi")}</Link><button className="full" onClick={logout}>{translate("Keluar")}</button>
   </>
 }

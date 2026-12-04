@@ -1,3 +1,4 @@
+import { translate } from '../../i18n'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Data, Heading, Table, Field, ConfirmDialog } from '../../components/ui'
@@ -27,7 +28,7 @@ export function WalletPage() {
   })
   return (
     <>
-      <Heading title="Dompet Anda" />
+      <Heading title={translate("Dompet Anda")} />
       {!id ? (
         <Missing text="Profil karyawan belum terhubung" />
       ) : (
@@ -35,14 +36,14 @@ export function WalletPage() {
           {(data) => (
             <>
               <section className="panel section">
-                <h2>Upah tersedia (EWA)</h2>
+                <h2>{translate("Upah tersedia (EWA)")}</h2>
                 <strong className="big-money">{rupiah(data.wallet.ewa_available)}</strong>
-                <p>Batas pencairan {data.wallet.ewa_limit_pct}%</p>
+                <p>{translate("Batas pencairan")} {data.wallet.ewa_limit_pct}%</p>
               </section>
               <Form
-                title="Ajukan EWA"
+                title={translate("Ajukan EWA")}
                 inputs={[{ key: 'amount', label: 'Nominal pencairan (Rp)', type: 'number', min: 1 }]}
-                label="Lihat biaya"
+                label={translate("Lihat biaya")}
                 submit={async (f) => {
                   setQuote(undefined)
                   send.reset()
@@ -51,14 +52,14 @@ export function WalletPage() {
               />
               {quote && (
                 <section className="panel section">
-                  <h2>Rincian sebelum konfirmasi</h2>
-                  <p>Nominal {rupiah(quote.amount)}</p>
-                  <p>Biaya dari API {rupiah(quote.fee)}</p>
-                  <button onClick={() => setConfirm(true)}>Konfirmasi pengajuan EWA</button>
-                  <button onClick={() => setQuote(undefined)}>Batalkan</button>
+                  <h2>{translate("Rincian sebelum konfirmasi")}</h2>
+                  <p>{translate("Nominal")} {rupiah(quote.amount)}</p>
+                  <p>{translate("Biaya dari API")} {rupiah(quote.fee)}</p>
+                  <button onClick={() => setConfirm(true)}>{translate("Konfirmasi pengajuan EWA")}</button>
+                  <button onClick={() => setQuote(undefined)}>{translate("Batalkan")}</button>
                   <ConfirmDialog
                     open={confirm}
-                    title="Kirim pengajuan EWA?"
+                    title={translate("Kirim pengajuan EWA?")}
                     description={'Nominal ' + rupiah(quote.amount) + ' dengan biaya ' + rupiah(quote.fee)}
                     busy={send.isPending}
                     onCancel={() => setConfirm(false)}
@@ -70,9 +71,9 @@ export function WalletPage() {
               )}
               {send.error && <Failure error={send.error} />}
               <section className="panel section">
-                <h2>Riwayat EWA</h2>
+                <h2>{translate("Riwayat EWA")}</h2>
                 <Table
-                  headings={['Nominal', 'Biaya', 'Status']}
+                  headings={[translate("Nominal"), translate("Biaya"), translate("Status")]}
                   numeric={[0, 1]}
                   rows={data.requests.map((r) => ({
                     id: r.id,
@@ -81,27 +82,27 @@ export function WalletPage() {
                 />
               </section>
               <section className="panel section">
-                <h2>Koperasi</h2>
+                <h2>{translate("Koperasi")}</h2>
                 <dl className="summary">
                   <div>
-                    <dt>Simpanan</dt>
+                    <dt>{translate("Simpanan")}</dt>
                     <dd>{rupiah(data.wallet.coop_savings)}</dd>
                   </div>
                   <div>
-                    <dt>Saldo pinjaman</dt>
+                    <dt>{translate("Saldo pinjaman")}</dt>
                     <dd>{rupiah(data.wallet.coop_loan_balance)}</dd>
                   </div>
                 </dl>
               </section>
               <Form
-                title="Donasi sukarela"
+                title={translate("Donasi sukarela")}
                 inputs={[
                   { key: 'kind', label: 'Jenis donasi', choices: ['zakat', 'infak', 'wakaf'] },
                   { key: 'partner', label: 'Lembaga mitra', choices: data.partners },
                   { key: 'amount', label: 'Nominal donasi (Rp)', type: 'number', min: 1 },
                   { key: 'frequency', label: 'Frekuensi', choices: ['Sekali', 'Rutin'], value: 'Sekali' },
                 ]}
-                label="Kirim donasi"
+                label={translate("Kirim donasi")}
                 submit={(f) =>
                   donate(id, {
                     kind: value(f, 'kind') as Donation['kind'],
@@ -112,14 +113,12 @@ export function WalletPage() {
                 }
               >
                 <label className="check">
-                  <input type="checkbox" required />
-                  Saya menyetujui donasi dan frekuensi yang dipilih.
-                </label>
+                  <input type="checkbox" required /> {translate("Saya menyetujui donasi dan frekuensi yang dipilih.")} </label>
               </Form>
               <section className="panel section">
-                <h2>Bukti setor</h2>
+                <h2>{translate("Bukti setor")}</h2>
                 <Table
-                  headings={['Mitra', 'Nominal', 'Jadwal', 'Bukti']}
+                  headings={[translate("Mitra"), translate("Nominal"), translate("Jadwal"), translate("Bukti")]}
                   numeric={[1]}
                   rows={data.donations.map((d) => ({
                     id: d.id,
@@ -128,9 +127,7 @@ export function WalletPage() {
                       rupiah(d.amount),
                       d.recurring ? 'Rutin' : 'Sekali',
                       d.receipt_url ? (
-                        <a className="button" href={d.receipt_url} download>
-                          Unduh bukti
-                        </a>
+                        <a className="button" href={d.receipt_url} download> {translate("Unduh bukti")} </a>
                       ) : (
                         'Belum tersedia'
                       ),
@@ -152,7 +149,7 @@ export function Nonprofit() {
   const [period, setPeriod] = useState('')
   return (
     <>
-      <Heading title="Program nirlaba" />
+      <Heading title={translate("Program nirlaba")} />
       <nav className="actions">
         {['Relawan', 'Honor kegiatan', 'Laporan donatur'].map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
@@ -195,16 +192,16 @@ export function Nonprofit() {
                     after={() => setEditing('')}
                   />
                   <section className="panel section">
-                    <h2>Daftar relawan</h2>
+                    <h2>{translate("Daftar relawan")}</h2>
                     <Table
-                      headings={['Nama', 'Program', 'Status', 'Tindakan']}
+                      headings={[translate("Nama"), translate("Program"), translate("Status"), translate("Tindakan")]}
                       rows={data.volunteers.map((r) => ({
                         id: r.id,
                         cells: [
                           r.full_name,
                           r.program,
                           r.active ? 'Aktif' : 'Nonaktif',
-                          <button onClick={() => setEditing(r.id)}>Ubah</button>,
+                          <button onClick={() => setEditing(r.id)}>{translate("Ubah")}</button>,
                         ],
                       }))}
                     />
@@ -214,7 +211,7 @@ export function Nonprofit() {
               {tab === 'Honor kegiatan' && (
                 <>
                   <Form
-                    title="Catat honor"
+                    title={translate("Catat honor")}
                     inputs={[
                       { key: 'name', label: 'Kegiatan' },
                       { key: 'date', label: 'Tanggal', type: 'date' },
@@ -237,9 +234,9 @@ export function Nonprofit() {
                     }
                   />
                   <section className="panel section">
-                    <h2>Honor per kegiatan</h2>
+                    <h2>{translate("Honor per kegiatan")}</h2>
                     <Table
-                      headings={['Kegiatan', 'Tanggal', 'Relawan', 'Honor', 'Status']}
+                      headings={[translate("Kegiatan"), translate("Tanggal"), translate("Relawan"), translate("Honor"), translate("Status")]}
                       numeric={[3]}
                       rows={data.payments.map((r) => ({
                         id: r.id,
@@ -257,12 +254,12 @@ export function Nonprofit() {
               )}
               {tab === 'Laporan donatur' && (
                 <section className="panel section">
-                  <h2>Ringkasan untuk donatur</h2>
-                  <Field label="Periode">
+                  <h2>{translate("Ringkasan untuk donatur")}</h2>
+                  <Field label={translate("Periode")}>
                     <input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} />
                   </Field>
                   <Table
-                    headings={['Periode', 'Program', 'Relawan', 'Kegiatan', 'Total honor']}
+                    headings={[translate("Periode"), translate("Program"), translate("Relawan"), translate("Kegiatan"), translate("Total honor")]}
                     numeric={[2, 3, 4]}
                     rows={data.reports
                       .filter((r) => !period || r.period === period)

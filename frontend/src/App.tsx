@@ -1,3 +1,6 @@
+import {translate as tr} from './i18n'
+import { areas, EnterpriseContext, useEnterprise } from './components/enterprise-context'
+import {navEnglish} from './components/nav-english'
 import {FeatureGate,useFeatures} from './components/FeatureGate'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
@@ -10,13 +13,22 @@ import { getNotifications, readNotification } from './api/notifications'
 import { SessionContext, useSession } from './components/session'
 import { Data, Empty, Failure, Loading, initials } from './components/ui'
 import { Login } from './pages/Login'
-import { AdminDashboard, EmployeeHome } from './pages/Dashboard'
-import { Contracts, EmployeeDetail, Employees } from './pages/People'
-import { Attendance } from './pages/Attendance'
-import { Leave } from './pages/Leave'
-import { Locations, Schedule } from './pages/Schedule'
-import { PayComponents, Payroll, Payslips, Reports } from './pages/Payroll'
-import { CompanySettings, Organization, Profile } from './pages/Organization'
+const AdminDashboard=lazy(()=>import('./pages/Dashboard').then(m=>({default:m.AdminDashboard})))
+const EmployeeHome=lazy(()=>import('./pages/Dashboard').then(m=>({default:m.EmployeeHome})))
+const Contracts=lazy(()=>import('./pages/People').then(m=>({default:m.Contracts})))
+const EmployeeDetail=lazy(()=>import('./pages/People').then(m=>({default:m.EmployeeDetail})))
+const Employees=lazy(()=>import('./pages/People').then(m=>({default:m.Employees})))
+const Attendance=lazy(()=>import('./pages/Attendance').then(m=>({default:m.Attendance})))
+const Leave=lazy(()=>import('./pages/Leave').then(m=>({default:m.Leave})))
+const Locations=lazy(()=>import('./pages/Schedule').then(m=>({default:m.Locations})))
+const Schedule=lazy(()=>import('./pages/Schedule').then(m=>({default:m.Schedule})))
+const PayComponents=lazy(()=>import('./pages/Payroll').then(m=>({default:m.PayComponents})))
+const Payroll=lazy(()=>import('./pages/Payroll').then(m=>({default:m.Payroll})))
+const Payslips=lazy(()=>import('./pages/Payroll').then(m=>({default:m.Payslips})))
+const Reports=lazy(()=>import('./pages/Payroll').then(m=>({default:m.Reports})))
+const CompanySettings=lazy(()=>import('./pages/Organization').then(m=>({default:m.CompanySettings})))
+const Organization=lazy(()=>import('./pages/Organization').then(m=>({default:m.Organization})))
+const Profile=lazy(()=>import('./pages/Organization').then(m=>({default:m.Profile})))
 
 const Flows = lazy(() => import('./pages/phase2/Approvals').then((module) => ({ default: module.Flows })))
 const Inbox = lazy(() => import('./pages/phase2/Approvals').then((module) => ({ default: module.Inbox })))
@@ -40,7 +52,17 @@ const Learning=lazy(()=>import('./pages/phase3/Learning').then(module=>({default
 const Engagement=lazy(()=>import('./pages/phase3/Engagement').then(module=>({default:module.Engagement})))
 const WalletPage=lazy(()=>import('./pages/phase3/Finance').then(module=>({default:module.WalletPage})))
 const Nonprofit=lazy(()=>import('./pages/phase3/Finance').then(module=>({default:module.Nonprofit})))
+const Consolidation=lazy(()=>import('./pages/enterprise/Analytics').then(m=>({default:m.Consolidation})))
+const Analytics=lazy(()=>import('./pages/enterprise/Analytics').then(m=>({default:m.Analytics})))
+const Integrations=lazy(()=>import('./pages/enterprise/Access').then(m=>({default:m.Integrations})))
+const Roles=lazy(()=>import('./pages/enterprise/Access').then(m=>({default:m.Roles})))
+const Audit=lazy(()=>import('./pages/enterprise/Governance').then(m=>({default:m.Audit})))
+const Privacy=lazy(()=>import('./pages/enterprise/Governance').then(m=>({default:m.Privacy})))
+const Sso=lazy(()=>import('./pages/enterprise/Access').then(m=>({default:m.Sso})))
+const Brand=lazy(()=>import('./pages/enterprise/Settings').then(m=>({default:m.Brand})))
+const Developer=lazy(()=>import('./pages/enterprise/Settings').then(m=>({default:m.Developer})))
 const adminLinks = [
+  ...areas.map(([path,title])=>({path,title,group:"Enterprise",phase2:false,icon:Settings,restricted:true,hrOnly:!["konsolidasi","analitik"].includes(path)})),
   { path: '', title: 'Ringkasan', icon: LayoutDashboard, group: 'Utama' },
   { path: 'karyawan', title: 'Karyawan', icon: Users, group: 'Organisasi' },
   { path: 'struktur', title: 'Struktur organisasi', icon: Network, group: 'Organisasi' },
@@ -82,7 +104,7 @@ function Notices() {
   const query = useQuery({ queryKey: ['notifications'], queryFn: getNotifications })
   const client = useQueryClient()
   const read = useMutation({ mutationFn: readNotification, onSuccess: () => client.invalidateQueries({ queryKey: ['notifications'] }) })
-  return <details className="popup"><summary className="icon-button" aria-label="Notifikasi"><Bell size={20} />{query.data?.data.some((item) => !item.read) && <i className="dot" />}</summary>
+  return <details className="popup"><summary className="icon-button" aria-label={tr("Notifikasi")}><Bell size={20} />{query.data?.data.some((item) => !item.read) && <i className="dot" />}</summary>
     <div className="popover panel section"><h2>Notifikasi</h2>{read.error && <Failure error={read.error} />}
       <Data query={query}>{({ data }) => data.length ? data.map((item) => <div className="notice" key={item.id}>
         <strong>{item.link?.startsWith('/app/') && !item.link.startsWith('//') ? <Link to={item.link}>{item.title}</Link> : item.title}</strong><p>{item.body}</p>
@@ -93,12 +115,13 @@ function Notices() {
 }
 
 function GlobalSearch() {
+  const {scope}=useEnterprise()
   const [value, setValue] = useState('')
   const navigate = useNavigate()
-  const query = useQuery({ queryKey: ['global-search', value], queryFn: () => getEmployees({ search: value.trim() }), enabled: value.trim().length >= 2 })
+  const query = useQuery({ queryKey: ['global-search',scope,value], queryFn: () => getEmployees({ entity_id:scope, search: value.trim() }), enabled: value.trim().length >= 2 })
   return <div className="global-search">
     <form onSubmit={(e) => { e.preventDefault(); if (value.trim()) navigate('/admin/karyawan/' + (query.data?.data[0]?.id ?? '')); setValue('') }}>
-      <div className="search"><Search size={18} /><input value={value} onChange={(e) => setValue(e.target.value)} placeholder="Cari karyawan…" aria-label="Cari karyawan" onKeyDown={(e) => { if (e.key === 'Escape') setValue('') }} /></div>
+      <div className="search"><Search size={18} /><input value={value} onChange={(e) => setValue(e.target.value)} placeholder={tr("Cari karyawan…")} aria-label={tr("Cari karyawan")} onKeyDown={(e) => { if (e.key === 'Escape') setValue('') }} /></div>
     </form>
     {value.trim().length >= 2 && <div className="popover panel section"><Data query={query}>{({ data }) => data.length ? data.slice(0, 5).map((item) => <Link className="search-result" key={item.id} to={`/admin/karyawan/${item.id}`} onClick={() => setValue('')}>{item.full_name} <small>{item.employee_no}</small></Link>) : <Empty title="Karyawan tidak ditemukan" />}</Data></div>}
   </div>
@@ -106,6 +129,17 @@ function GlobalSearch() {
 
 function Layout({ mobile, logout }: { mobile?: boolean; logout: () => void }) {
   const me = useSession()
+  const navigate=useNavigate()
+  const [scope,setScope]=useState('all')
+  const [language,setLanguage]=useState(()=>localStorage.getItem('svana_language')||'id')
+  const translate=(value:string)=>language==='en'?(areas.find(a=>a[1]===value)?.[2]??navEnglish[value]??value):value
+  const entities=useQuery({queryKey:['enterprise','entities'],queryFn:async()=>(await import('./api/enterprise')).getEntities(),enabled:!mobile&&me.role!=='manajer'})
+  const brand=useQuery({queryKey:['enterprise','branding'],queryFn:async()=>(await import('./api/enterprise')).getBrand()})
+  useEffect(()=>{document.documentElement.lang=language;localStorage.setItem('svana_language',language)},[language])
+  useEffect(()=>{
+    if(brand.data)document.documentElement.style.setProperty('--brand',brand.data.primary_color)
+    return ()=>{document.documentElement.style.removeProperty('--brand')}
+  },[brand.data])
   const [collapsed, setCollapsed] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [dark, setDark] = useState(() => localStorage.getItem('svana_theme') === 'gelap')
@@ -119,32 +153,32 @@ function Layout({ mobile, logout }: { mobile?: boolean; logout: () => void }) {
     setDark(!dark)
   }
   const themeToggle = <button className="icon-button" onClick={toggleTheme} aria-label={dark ? 'Gunakan tema terang' : 'Gunakan tema gelap'}>{dark ? <Sun size={19} /> : <Moon size={19} />}</button>
-  return <div className={mobile ? 'employee-shell' : `admin-shell ${collapsed ? 'collapsed' : ''}`}>
+  return <EnterpriseContext.Provider value={{scope,language}}><div className={mobile ? 'employee-shell' : `admin-shell ${collapsed ? 'collapsed' : ''}`}>
     <a className="skip" href="#main">Lewati ke konten</a>
     {!mobile && <aside className={`sidebar ${expanded ? 'expanded' : ''}`}>
-      <Link className="brand" to="/admin" onClick={() => setExpanded(false)}><img src="/icon-192.png" alt="" /><span>SVANA<small>Ruang kerja HR</small></span></Link>
-      <nav aria-label="Menu admin">{[...new Set(links.map((item) => item.group))].map((group) => <div className="nav-group" key={group}><p>{group}</p>
-        {links.filter((item) => item.group === group).map(({ path, title, icon: Icon }) => <NavLink key={path} end={!path} aria-label={title} title={title} to={path ? `/admin/${path}` : '/admin'} onClick={() => setExpanded(false)}><Icon size={19} /><span>{title}</span></NavLink>)}
+      <Link className="brand" to="/admin" onClick={() => setExpanded(false)}><img src={brand.data?.logo_url??"/icon-192.png"} alt="" /><span>SVANA<small>{tr("Ruang kerja HR")}</small></span></Link>
+      <nav aria-label={tr("Menu admin")}>{[...new Set(links.map((item) => item.group))].map((group) => <div className="nav-group" key={group}><p>{translate(group)}</p>
+        {links.filter((item) => item.group === group).map(({ path, title, icon: Icon }) => <NavLink key={path} end={!path} aria-label={translate(title)} title={translate(title)} to={path ? `/admin/${path}` : '/admin'} onClick={() => setExpanded(false)}><Icon size={19} /><span>{translate(title)}</span></NavLink>)}
       </div>)}</nav>
       <div className="sidebar-footer"><img src="/vana.png" alt="" /><span><strong>Vana</strong><small>Asisten Svana</small></span></div>
     </aside>}
     <header className="topbar">
-      {mobile ? <Link to="/app" className="brand"><img src="/icon-192.png" alt="" /><span>SVANA</span></Link> : <>
+      {mobile ? <Link to="/app" className="brand"><img src={brand.data?.logo_url??"/icon-192.png"} alt="" /><span>SVANA</span></Link> : <>
         <button className="icon-button desktop-toggle" aria-label={collapsed ? 'Bentangkan sidebar' : 'Ciutkan sidebar'} onClick={() => setCollapsed(!collapsed)}><Menu size={20} /></button>
-        <button className="icon-button mobile-toggle" aria-label="Menu admin" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><Menu size={20} /></button>
-        <GlobalSearch />
+        <button className="icon-button mobile-toggle" aria-label={tr("Menu admin")} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><Menu size={20} /></button>
+        <GlobalSearch />{me.role!=='manajer'&&<select className="scope-select" aria-label={translate('Entitas')} value={scope} onChange={e=>{setScope(e.target.value);if(!["konsolidasi","analitik","audit","karyawan"].includes(path))navigate("/admin/konsolidasi")}}><option value="all">{translate('Semua entitas')}</option>{entities.data?.map(e=><option value={e.id} key={e.id}>{e.name}</option>)}</select>}
       </>}
       {!mobile && me.role === 'manajer' && <Link className="arrow-link" to="/app/tim">Tim saya</Link>}
-      <div className="top-actions">{!mobile && <Suspense fallback={null}><VanaPanel/></Suspense>}{themeToggle}<Notices />{!mobile && <details className="popup"><summary className="profile-menu"><span className="avatar">{initials(me.full_name)}</span><span><strong>{me.full_name}</strong><small>{roles[me.role]}</small></span><ChevronDown size={16} /></summary>
+      <div className="top-actions"><select className="language-select" aria-label="Bahasa / Language" value={language} onChange={e=>{localStorage.setItem('svana_language',e.target.value);setLanguage(e.target.value)}}><option value="id">ID</option><option value="en">EN</option></select>{!mobile && <Suspense fallback={null}><VanaPanel/></Suspense>}{themeToggle}<Notices />{!mobile && <details className="popup"><summary className="profile-menu"><span className="avatar">{initials(me.full_name)}</span><span><strong>{me.full_name}</strong><small>{roles[me.role]}</small></span><ChevronDown size={16} /></summary>
         <div className="popover panel profile-options"><button onClick={logout}><LogOut size={17} /> Keluar</button></div>
       </details>}</div>
     </header>
     <main id="main" className="content">
-      {!mobile && <nav className="breadcrumb" aria-label="Breadcrumb"><Link to="/admin">Admin</Link><ChevronRight size={14} /><span aria-current="page">{active?.title ?? 'Ringkasan'}</span></nav>}
-      <Suspense fallback={<Loading />}><Outlet /></Suspense>
+      {!mobile && <nav className="breadcrumb" aria-label="Breadcrumb"><Link to="/admin">Admin</Link><ChevronRight size={14} /><span aria-current="page">{translate(active?.title ?? 'Ringkasan')}</span></nav>}
+      <Suspense fallback={<Loading />}><Outlet key={scope+'-'+language} /></Suspense>
     </main>
-    {mobile && <nav className="bottom-nav" aria-label="Menu karyawan">{(me.role === 'manajer' ? [...appLinks, { path: 'tim', title: 'Tim', icon: Users }] : appLinks).map(({ path, title, icon: Icon }) => <NavLink key={path} end={!path} to={path ? `/app/${path}` : '/app'}><Icon size={21} /><span>{title}</span></NavLink>)}</nav>}
-  </div>
+    {mobile && <nav className="bottom-nav" aria-label={tr("Menu karyawan")}>{(me.role === 'manajer' ? [...appLinks, { path: 'tim', title: 'Tim', icon: Users }] : appLinks).map(({ path, title, icon: Icon }) => <NavLink key={path} end={!path} to={path ? `/app/${path}` : '/app'}><Icon size={21} /><span>{translate(title)}</span></NavLink>)}</nav>}
+  </div></EnterpriseContext.Provider>
 }
 
 function AttendanceSync() {
@@ -180,6 +214,8 @@ function Session() {
   const home = me.role === 'karyawan' ? '/app' : '/admin'
   return <SessionContext.Provider value={me}><AttendanceSync /><Routes>
     <Route path="/admin" element={me.role !== 'karyawan' ? <Layout logout={logout} /> : <Navigate replace to={home} />}>
+      {me.role!=="manajer"&&<><Route path="konsolidasi" element={<Consolidation/>}/><Route path="analitik" element={<Analytics/>}/></>}
+      {me.role==="admin_hr"&&<><Route path="integrasi" element={<Integrations/>}/><Route path="peran" element={<Roles/>}/><Route path="audit" element={<Audit/>}/><Route path="privasi" element={<Privacy/>}/><Route path="sso" element={<Sso/>}/><Route path="branding" element={<Brand/>}/><Route path="pengembang" element={<Developer/>}/></>}
       {me.role==='admin_hr' && <><Route path="radar" element={<Radar/>}/><Route path="kinerja" element={<Performance/>}/><Route path="nirlaba" element={<FeatureGate flag="nonprofit_mode" home="/admin"><Nonprofit/></FeatureGate>}/></>}
       <Route path="belajar" element={<Learning/>}/><Route path="engagement" element={<Engagement admin/>}/>
       <Route index element={<AdminDashboard />} /><Route path="karyawan" element={<Employees />} /><Route path="karyawan/:id" element={<EmployeeDetail />} />
@@ -201,7 +237,7 @@ function Session() {
       </>}
     </Route>
     <Route path="/app" element={['karyawan','manajer'].includes(me.role) ? <Layout mobile logout={logout} /> : <Navigate replace to={home} />}>
-      <Route path="vana" element={<Vana/>}/><Route path="belajar" element={<Learning/>}/><Route path="engagement" element={<Engagement/>}/><Route path="dompet" element={<FeatureGate flag="wallet_enabled" home="/app"><WalletPage/></FeatureGate>}/>
+      <Route path="privasi" element={<Privacy personal/>}/><Route path="vana" element={<Vana/>}/><Route path="belajar" element={<Learning/>}/><Route path="engagement" element={<Engagement/>}/><Route path="dompet" element={<FeatureGate flag="wallet_enabled" home="/app"><WalletPage/></FeatureGate>}/>
       <Route index element={<EmployeeHome />} /><Route path="kehadiran" element={<Attendance employeeView />} /><Route path="cuti" element={<Leave employeeView />} />
       <Route path="layanan" element={<EmployeeRequests />} /><Route path="onboarding" element={<Onboarding personal />} /><Route path="offboarding" element={<Offboarding personal />} /><Route path="dokumen" element={<Documents personal />} />
       {me.role === 'manajer' && <Route path="tim" element={<Team />} />}

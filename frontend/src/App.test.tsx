@@ -103,3 +103,22 @@ it.each([
  vi.stubEnv(flag,'true')
  try{visit(path,role);expect(await screen.findByRole('heading',{name:title,level:1})).toBeVisible()}finally{vi.unstubAllEnvs()}
 })
+
+it.each([
+ ['konsolidasi','Dashboard konsolidasi'],['analitik','Analitik tenaga kerja'],
+ ['integrasi','Marketplace integrasi'],['peran','Peran dan izin'],['audit','Log audit'],
+ ['privasi','Pusat privasi'],['sso','Pengaturan SSO'],['branding','Identitas merek'],['pengembang','Pengembang']
+])('membuka area enterprise %s',async(path,title)=>{
+ visit('/admin/'+path,'admin_hr')
+ expect(await screen.findByRole('heading',{name:title,level:1})).toBeVisible()
+})
+it('menyediakan privasi pribadi dalam bahasa Inggris',async()=>{
+ localStorage.setItem('svana_language','en')
+ visit('/app/privasi','karyawan')
+ expect(await screen.findByRole('heading',{name:'Privacy center',level:1})).toBeVisible()
+})
+it('membatasi pengaturan pengembang dari menu pemilik dan rute langsung',async()=>{
+ visit('/admin/pengembang','owner')
+ expect(await screen.findByRole('heading',{name:'Ringkasan HR',level:1})).toBeVisible()
+ expect(screen.queryByRole('link',{name:'Pengembang'})).not.toBeInTheDocument()
+})

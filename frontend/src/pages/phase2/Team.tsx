@@ -1,3 +1,4 @@
+import { translate } from '../../i18n'
 import { useState } from 'react'
 import { addDays, format, parseISO } from 'date-fns'
 import { id } from 'date-fns/locale'
@@ -17,14 +18,14 @@ export function Team() {
   })
   return (
     <>
-      <Heading title="Tim Anda" />
+      <Heading title={translate("Tim Anda")} />
       <Data query={query}>
         {(data) => (
           <>
             <section className="panel section">
-              <h2>Kehadiran hari ini</h2>
+              <h2>{translate("Kehadiran hari ini")}</h2>
               <Table
-                headings={['Karyawan', 'Masuk', 'Status']}
+                headings={[translate("Karyawan"), translate("Masuk"), translate("Status")]}
                 rows={data.attendance.map((r) => ({
                   id: r.id,
                   cells: [r.name, time(r.check_in_at), <Badge value={r.status} />],
@@ -32,8 +33,8 @@ export function Team() {
               />
             </section>
             <section className="panel section">
-              <h2>Kalender cuti tim</h2>
-              <Field label="Awal minggu">
+              <h2>{translate("Kalender cuti tim")}</h2>
+              <Field label={translate("Awal minggu")}>
                 <input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
               </Field>
               {start && (
@@ -47,7 +48,7 @@ export function Team() {
                         {entries.length ? (
                           entries.map((r) => <p key={r.id}>{r.name}</p>)
                         ) : (
-                          <small>Tidak ada cuti</small>
+                          <small>{translate("Tidak ada cuti")}</small>
                         )}
                       </div>
                     )
@@ -58,7 +59,7 @@ export function Team() {
           </>
         )}
       </Data>
-      <h2>Persetujuan tim</h2>
+      <h2>{translate("Persetujuan tim")}</h2>
       <Inbox embedded pending />
     </>
   )

@@ -1,3 +1,4 @@
+import { translate } from '../../i18n'
 import { useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useQuery } from '@tanstack/react-query'
@@ -6,7 +7,7 @@ import { Data, Field, Heading, Badge, Table } from '../../components/ui'
 import { finishExit, getSeverance, saveRow, uploadTask, signDocument } from '../../api/phase2'
 import { useSession } from '../../components/session'
 import { date, rupiah, localToday } from '../../format'
-import { Action, Form, Rows, People, Missing, value } from './shared'
+import { Action, Form, Rows, PagedRows, People, Missing, value } from './shared'
 import { Inbox } from './Approvals'
 import { sendDocument } from '../../api/documents'
 
@@ -15,8 +16,8 @@ export function Assets() {
   const [holder, setHolder] = useState('')
   return (
     <>
-      <Heading title="Inventaris aset" />
-      <Rows kind="assets">
+      <Heading title={translate("Inventaris aset")} />
+      <PagedRows kind="assets">
         {(assets) => (
           <People>
             {(people) => {
@@ -24,7 +25,7 @@ export function Assets() {
               return (
                 <>
                   <section className="panel section">
-                    <DataTable
+                    <DataTable serverPage
                       rows={assets}
                       name="aset.csv"
                       columns={[
@@ -51,9 +52,7 @@ export function Assets() {
                                 setActive(a.id)
                                 setHolder('')
                               }}
-                            >
-                              Kelola aset
-                            </button>
+                            > {translate("Kelola aset")} </button>
                           ),
                         },
                       ]}
@@ -70,19 +69,19 @@ export function Assets() {
                           <QRCodeSVG value={asset.code} size={110} />
                           <strong>{asset.code}</strong>
                         </div>
-                        <button onClick={() => window.print()}>Cetak label QR</button>
+                        <button onClick={() => window.print()}>{translate("Cetak label QR")}</button>
                         {asset.holder_employee_id ? (
                           <Action
-                            label="Catat pengembalian"
+                            label={translate("Catat pengembalian")}
                             perform={() =>
                               saveRow('assets', { ...asset, holder_employee_id: null }, asset.id)
                             }
                           />
                         ) : (
                           <>
-                            <Field label="Pinjamkan kepada">
+                            <Field label={translate("Pinjamkan kepada")}>
                               <select value={holder} onChange={(e) => setHolder(e.target.value)}>
-                                <option value="">Pilih karyawan</option>
+                                <option value="">{translate("Pilih karyawan")}</option>
                                 {people.map((p) => (
                                   <option key={p.id} value={p.id}>
                                     {p.full_name}
@@ -91,7 +90,7 @@ export function Assets() {
                               </select>
                             </Field>
                             <Action
-                              label="Catat peminjaman"
+                              label={translate("Catat peminjaman")}
                               disabled={!holder}
                               perform={() =>
                                 saveRow('assets', { ...asset, holder_employee_id: holder }, asset.id)
@@ -99,11 +98,11 @@ export function Assets() {
                             />
                           </>
                         )}
-                        <h3>Riwayat perawatan</h3>
+                        <h3>{translate("Riwayat perawatan")}</h3>
                         <Rows kind="maintenance">
                           {(rows) => (
                             <Table
-                              headings={['Tanggal', 'Perawatan']}
+                              headings={[translate("Tanggal"), translate("Perawatan")]}
                               rows={rows
                                 .filter((r) => r.parent_id === asset.id)
                                 .map((r) => ({ id: r.id, cells: [date(r.date), r.text] }))}
@@ -112,7 +111,7 @@ export function Assets() {
                         </Rows>
                       </section>
                       <Form
-                        title="Catat perawatan"
+                        title={translate("Catat perawatan")}
                         inputs={[
                           { key: 'date', label: 'Tanggal perawatan', type: 'date' },
                           { key: 'text', label: 'Pekerjaan', type: 'textarea' },
@@ -132,7 +131,7 @@ export function Assets() {
             }}
           </People>
         )}
-      </Rows>
+      </PagedRows>
     </>
   )
 }
@@ -146,7 +145,7 @@ export function Onboarding({ personal = false }: { personal?: boolean }) {
       {!personal && (
         <>
           <Form
-            title="Template checklist"
+            title={translate("Template checklist")}
             inputs={[
               { key: 'title', label: 'Nama tugas' },
               { key: 'body', label: 'Petunjuk', type: 'textarea' },
@@ -158,7 +157,7 @@ export function Onboarding({ personal = false }: { personal?: boolean }) {
               <Rows kind="checklists">
                 {(templates) => (
                   <Form
-                    title="Tetapkan tugas"
+                    title={translate("Tetapkan tugas")}
                     inputs={[
                       {
                         key: 'employee',
@@ -194,13 +193,13 @@ export function Onboarding({ personal = false }: { personal?: boolean }) {
         </>
       )}
       <section className="panel section">
-        <h2>Progres tugas</h2>
+        <h2>{translate("Progres tugas")}</h2>
         {!personal && (
           <People>
             {(people) => (
-              <Field label="Karyawan">
+              <Field label={translate("Karyawan")}>
                 <select value={person} onChange={(e) => setPerson(e.target.value)}>
-                  <option value="">Semua karyawan</option>
+                  <option value="">{translate("Semua karyawan")}</option>
                   {people.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.full_name}
@@ -217,8 +216,7 @@ export function Onboarding({ personal = false }: { personal?: boolean }) {
             return rows.length ? (
               <>
                 <p>
-                  {rows.filter((r) => r.done).length} dari {rows.length} tugas selesai
-                </p>
+                  {rows.filter((r) => r.done).length} {translate("dari")} {rows.length} {translate("tugas selesai")} </p>
                 {rows.map((r) => (
                   <article className="panel section" key={r.id}>
                     <h3>{r.title}</h3>
@@ -229,12 +227,12 @@ export function Onboarding({ personal = false }: { personal?: boolean }) {
                     {(!personal || r.owner === 'karyawan') && !r.done && (
                       <>
                         <Action
-                          label="Tandai selesai"
+                          label={translate("Tandai selesai")}
                           perform={() => saveRow('onboarding', { ...r, done: true }, r.id)}
                         />
                         {personal && (
                           <Form
-                            title="Unggah dokumen"
+                            title={translate("Unggah dokumen")}
                             inputs={[
                               {
                                 key: 'file',
@@ -243,7 +241,7 @@ export function Onboarding({ personal = false }: { personal?: boolean }) {
                                 accept: 'application/pdf,image/*',
                               },
                             ]}
-                            label="Unggah"
+                            label={translate("Unggah")}
                             submit={(f) => uploadTask(r.id, f.get('file') as File)}
                           />
                         )}
@@ -271,20 +269,19 @@ function Severance({ employee }: { employee: string }) {
     <Data query={query}>
       {(r) => (
         <section className="panel section">
-          <h2>Hasil pesangon</h2>
+          <h2>{translate("Hasil pesangon")}</h2>
           <p>
-            {r.reason_code} · Masa kerja {r.years_of_service} tahun
-          </p>
+            {r.reason_code} {translate("· Masa kerja")} {r.years_of_service} {translate("tahun")} </p>
           <Table
-            headings={['Komponen', 'Jumlah', 'Penjelasan']}
+            headings={[translate("Komponen"), translate("Jumlah"), translate("Penjelasan")]}
             numeric={[1]}
             rows={r.lines.map((line, i) => ({
               id: String(i),
               cells: [line.name, rupiah(line.amount), line.explanation],
             }))}
           />
-          <strong>Total {rupiah(r.total)}</strong>
-          <p>Dasar hukum · {r.legal_basis}</p>
+          <strong>{translate("Total")} {rupiah(r.total)}</strong>
+          <p>{translate("Dasar hukum ·")} {r.legal_basis}</p>
         </section>
       )}
     </Data>
@@ -304,8 +301,8 @@ export function Offboarding({ personal = false }: { personal?: boolean }) {
           return (
             <>
               <section className="panel section">
-                <h2>Pengunduran diri</h2>
-                <Field label="Pengajuan">
+                <h2>{translate("Pengunduran diri")}</h2>
+                <Field label={translate("Pengajuan")}>
                   <select value={r.id} onChange={(e) => setSelected(e.target.value)}>
                     {rows.map((item) => (
                       <option key={item.id} value={item.id}>
@@ -318,11 +315,11 @@ export function Offboarding({ personal = false }: { personal?: boolean }) {
                 <Badge value={r.status} />
               </section>
               <section className="panel section">
-                <h2>Checklist offboarding</h2>
+                <h2>{translate("Checklist offboarding")}</h2>
                 <Rows kind="offboarding" scope={personal ? 'me' : 'admin'} employee={me.employee_id ?? ''}>
                   {(all) => (
                     <Table
-                      headings={['Tugas', 'Status', 'Tindakan']}
+                      headings={[translate("Tugas"), translate("Status"), translate("Tindakan")]}
                       rows={all
                         .filter((t) => t.employee_id === r.employee_id)
                         .map((t) => ({
@@ -331,7 +328,7 @@ export function Offboarding({ personal = false }: { personal?: boolean }) {
                             t.title,
                             t.done ? 'Selesai' : 'Menunggu',
                             <Action
-                              label="Tandai selesai"
+                              label={translate("Tandai selesai")}
                               disabled={
                                 t.done || (personal && t.kind !== 'serah_terima' && t.kind !== 'dokumen')
                               }
@@ -346,7 +343,7 @@ export function Offboarding({ personal = false }: { personal?: boolean }) {
               {!personal && (
                 <>
                   <Form
-                    title="Exit interview"
+                    title={translate("Exit interview")}
                     inputs={[{ key: 'text', label: 'Catatan wawancara', type: 'textarea' }]}
                     submit={(f) =>
                       saveRow('exits', { parent_id: r.id, text: value(f, 'text'), date: localToday() })
@@ -359,11 +356,9 @@ export function Offboarding({ personal = false }: { personal?: boolean }) {
                   <People>
                     {(people) => (
                       <section className="panel section">
-                        <h2>Pratinjau surat pengalaman kerja</h2>
-                        <p>
-                          Yayasan Sava Vana Nawa menerangkan bahwa{' '}
-                          {people.find((p) => p.id === r.employee_id)?.full_name} telah bekerja di yayasan ini
-                          hingga {date(r.last_day)}.
+                        <h2>{translate("Pratinjau surat pengalaman kerja")}</h2>
+                        <p> {translate("Yayasan Sava Vana Nawa menerangkan bahwa")}{' '}
+                          {people.find((p) => p.id === r.employee_id)?.full_name} {translate("telah bekerja di yayasan ini hingga")} {date(r.last_day)}.
                         </p>
                       </section>
                     )}
@@ -374,12 +369,11 @@ export function Offboarding({ personal = false }: { personal?: boolean }) {
                       return (
                         <section className="panel section">
                           {held.length > 0 && (
-                            <p className="contract-banner amber">
-                              Aset belum kembali · {held.map((a) => a.name).join(', ')}
+                            <p className="contract-banner amber"> {translate("Aset belum kembali ·")} {held.map((a) => a.name).join(', ')}
                             </p>
                           )}
                           <Action
-                            label="Selesaikan offboarding"
+                            label={translate("Selesaikan offboarding")}
                             disabled={!!held.length || r.status !== 'disetujui'}
                             perform={() => finishExit(r.id)}
                           />
@@ -401,15 +395,15 @@ export function Taxes() {
   const [period, setPeriod] = useState('')
   return (
     <>
-      <Heading title="Ekspor Coretax" />
+      <Heading title={translate("Ekspor Coretax")} />
       <section className="panel section">
-        <Field label="Periode">
+        <Field label={translate("Periode")}>
           <input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} />
         </Field>
         <Rows kind="taxes">
           {(all) => (
             <Table
-              headings={['Periode', 'Jenis', 'Karyawan', 'Status', 'Berkas']}
+              headings={[translate("Periode"), translate("Jenis"), translate("Karyawan"), translate("Status"), translate("Berkas")]}
               numeric={[2]}
               rows={all
                 .filter((r) => !period || r.period === period)
@@ -421,9 +415,7 @@ export function Taxes() {
                     r.employee_count,
                     <Badge value={r.status} />,
                     r.file_url ? (
-                      <a className="button" href={r.file_url} download>
-                        Unduh file
-                      </a>
+                      <a className="button" href={r.file_url} download> {translate("Unduh file")} </a>
                     ) : (
                       'Belum tersedia'
                     ),
@@ -445,7 +437,7 @@ export function Documents({ personal = false }: { personal?: boolean }) {
       {!personal && (
         <>
           <Form
-            title="Template surat"
+            title={translate("Template surat")}
             inputs={[
               { key: 'title', label: 'Judul' },
               { key: 'body', label: 'Isi surat', type: 'textarea' },
@@ -457,7 +449,7 @@ export function Documents({ personal = false }: { personal?: boolean }) {
               <Rows kind="templates">
                 {(templates) => (
                   <Form
-                    title="Kirim dokumen"
+                    title={translate("Kirim dokumen")}
                     inputs={[
                       {
                         key: 'template',
@@ -479,33 +471,28 @@ export function Documents({ personal = false }: { personal?: boolean }) {
         </>
       )}
       <section className="panel section">
-        <h2>Status dokumen</h2>
+        <h2>{translate("Status dokumen")}</h2>
         <Rows kind="signatures" scope={personal ? 'me' : 'admin'} employee={me.employee_id ?? ''}>
           {(rows) =>
             rows.length ? (
               rows.map((r) => (
                 <article className="panel section" key={r.id}>
-                  <a className="arrow-link" href={r.document_url} target="_blank" rel="noreferrer">
-                    Baca dokumen
-                  </a>
+                  <a className="arrow-link" href={r.document_url} target="_blank" rel="noreferrer"> {translate("Baca dokumen")} </a>
                   <Badge value={r.status} />
                   {r.signers.map((s, i) => (
-                    <p key={s.employee_id}>
-                      Penanda tangan {i + 1} · {s.status}
+                    <p key={s.employee_id}> {translate("Penanda tangan")} {i + 1} · {s.status}
                     </p>
                   ))}
                   {personal &&
                     r.signers.some((s) => s.employee_id === me.employee_id && s.status === 'menunggu') && (
                       <Form
-                        title="Persetujuan dokumen"
+                        title={translate("Persetujuan dokumen")}
                         inputs={[]}
-                        label="Tandatangani"
+                        label={translate("Tandatangani")}
                         submit={() => signDocument(r.id, me.employee_id!)}
                       >
                         <label className="check">
-                          <input type="checkbox" required />
-                          Saya sudah membaca dan menyetujui dokumen.
-                        </label>
+                          <input type="checkbox" required /> {translate("Saya sudah membaca dan menyetujui dokumen.")} </label>
                       </Form>
                     )}
                 </article>
