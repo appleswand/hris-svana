@@ -5,6 +5,7 @@ import {
 } from '../rules/time.ts'
 import { assertApprover, employeeScope, idempotent, loadEmployee, notify, now, ownEmployeeId, signedUrl, storeUpload, usersOfEmployees } from '../shared.ts'
 import type { Ctx, Route, Row } from '../types.ts'
+import { hmac } from '../crypto.ts'
 import { cancelApproval, checkDecision, decide, openApproval, pendingTask } from '../approvals.ts'
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -55,6 +56,11 @@ async function lateMinutes(c: Ctx, shiftId: unknown, checkIn: string) {
   if (!shift) return 0
   return Math.max(0, minutesOfDay(checkIn) - hhmmToMinutes(String(shift.start_time)) - Number(company?.late_grace_minutes ?? 0))
 }
+
+// Absen QR: kiosk di kantor menampilkan kode yang berganti tiap 30 detik. Kode = lokasi.jendela.tanda tangan HMAC,
+// jadi tidak bisa ditebak dan kedaluwarsa cepat; orang di rumah tidak bisa absen walau memakai fake GPS.
+const QR_WINDOW_MS = 30_000
+const qrSignature = async (c: Ctx, location: string, window: number) => (await hmac(`kiosk:${c.user.company_id}:${location}:${window}`, c.env.SIGNING_KEY)).slice(0, 16)
 
 const serviceMonths = (joinDate: string, onDate: string) => {
   let months = 0
@@ -157,6 +163,58 @@ export const timeRoutes: Route[] = [
       const record = await loadAttendance(c, c.params.id)
       await run(c, 'UPDATE attendance SET reviewed_by = ? WHERE id = ?', c.user.id, record.id)
       return attendanceRow((await first(c, `${ATTENDANCE_SELECT} WHERE a.id = ?`, record.id))!)
+    },
+  },
+  // Kode QR untuk layar kiosk. Bisa dibaca kunci API berscope "kiosk" (perangkat kantor tanpa login Admin HR).
+  {
+    method: 'GET', path: '/kiosk/code', roles: ADMIN,
+    async handler(c) {
+      const location = await first(c, 'SELECT id, name FROM work_locations WHERE id = ? AND company_id = ?', query(c, 'location_id') ?? '', c.user.company_id) ?? notFound('Lokasi kerja')
+      const window = Math.floor(Date.now() / QR_WINDOW_MS)
+      return { code: `${String(location.id)}.${window}.${await qrSignature(c, String(location.id), window)}`, location_name: location.name,
+        expires_in: Math.ceil(((window + 1) * QR_WINDOW_MS - Date.now()) / 1000) }
+    },
+  },
+  // Absen dengan memindai QR kiosk: { code, lat?, lng?, accuracy? }. Masuk bila belum absen hari ini, pulang bila sudah.
+  {
+    method: 'POST', path: '/attendance/qr',
+    async handler(c) {
+      const employeeId = ownEmployeeId(c)
+      const data = await body(c)
+      const [location, windowText, signature] = String(data.code ?? '').split('.')
+      const window = Number(windowText)
+      const current = Math.floor(Date.now() / QR_WINDOW_MS)
+      // Jendela sekarang atau sebelumnya (maks. ~60 detik) agar pindai di detik terakhir tetap sah.
+      if (!location || !Number.isInteger(window) || window < current - 1 || window > current || signature !== await qrSignature(c, location, window)) {
+        fail(422, 'qr_tidak_sah', 'Kode QR sudah kedaluwarsa atau tidak sah. Pindai ulang kode di layar kiosk.', { code: 'Pindai ulang.' })
+      }
+      const place = await first(c, 'SELECT id, name, lat, lng, radius_m FROM work_locations WHERE id = ? AND company_id = ?', location, c.user.company_id) ?? notFound('Lokasi kerja')
+      const employee = await first(c, 'SELECT status FROM employees WHERE id = ?', employeeId)
+      if (!employee || !['aktif', 'cuti'].includes(String(employee.status))) fail(403, 'tidak_aktif', 'Status karyawan tidak aktif.')
+      const stamp = jakartaStamp()
+      const date = jakartaDate()
+      const lat = data.lat === undefined || data.lat === null ? null : Number(data.lat)
+      const lng = data.lng === undefined || data.lng === null ? null : Number(data.lng)
+      const far = lat !== null && lng !== null && distanceMeters(lat, lng, Number(place.lat), Number(place.lng)) > Math.max(Number(place.radius_m), 300)
+      const existing = await first(c, 'SELECT * FROM attendance WHERE employee_id = ? AND date = ?', employeeId, date)
+      if (!existing?.check_in_at) {
+        const schedule = await first(c, 'SELECT shift_id, is_off FROM schedules WHERE employee_id = ? AND date = ?', employeeId, date)
+        const late = bool(schedule?.is_off) ? 0 : await lateMinutes(c, schedule?.shift_id, stamp)
+        await run(c, `INSERT INTO attendance (id, company_id, employee_id, date, shift_id, check_in_at, check_in_method, check_in_lat, check_in_lng, in_geofence, late_minutes, status, received_at, gps_accuracy, flags)
+          VALUES (?, ?, ?, ?, ?, ?, 'kiosk', ?, ?, 1, ?, ?, ?, ?, ?)
+          ON CONFLICT (employee_id, date) DO UPDATE SET shift_id = excluded.shift_id, check_in_at = excluded.check_in_at, check_in_method = 'kiosk',
+            check_in_lat = excluded.check_in_lat, check_in_lng = excluded.check_in_lng, in_geofence = 1, late_minutes = excluded.late_minutes,
+            status = excluded.status, received_at = excluded.received_at, gps_accuracy = excluded.gps_accuracy, flags = excluded.flags, reviewed_by = NULL`,
+          String(existing?.id ?? crypto.randomUUID()), c.user.company_id, employeeId, date, schedule?.shift_id ?? null, stamp, place.lat, place.lng,
+          late, late > 0 ? 'terlambat' : 'hadir', stamp, data.accuracy ?? null, far ? 'qr_jauh_dari_kiosk' : '')
+      } else {
+        if (existing.check_out_at) fail(409, 'sudah_pulang', 'Jam masuk dan pulang hari ini sudah tercatat.')
+        // Cegah pindai ganda tak sengaja langsung tercatat sebagai pulang.
+        if (Date.parse(stamp) - Date.parse(String(existing.check_in_at)) < 10 * 60_000) fail(409, 'baru_absen', 'Jam masuk baru saja tercatat. Pindai lagi saat pulang.')
+        await run(c, 'UPDATE attendance SET check_out_at = ?, check_out_lat = ?, check_out_lng = ?, flags = ?, reviewed_by = NULL WHERE id = ?',
+          stamp, place.lat, place.lng, addFlag(existing.flags, far ? 'qr_jauh_dari_kiosk' : ''), existing.id)
+      }
+      return attendanceRow((await first(c, `${ATTENDANCE_SELECT} WHERE a.employee_id = ? AND a.date = ?`, employeeId, date))!)
     },
   },
   // Absen masuk: multipart selfie, lat, lng, captured_at (opsional, untuk antrean offline). Dukung header Idempotency-Key.

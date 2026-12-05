@@ -11,7 +11,7 @@ export type EmployeeInput = Pick<Employee, 'employee_no' | 'full_name' | 'email'
   'gender' | 'birth_date' | 'join_date' | 'status' | 'employment_type' |
   'org_unit_id' | 'position_id' | 'work_location_id' | 'ptkp_status'> & {
   // Diterima POST/PATCH /employees (KONTRAK_FASE_1). Kosong = tidak diubah.
-  nik?: string; npwp?: string; bank_name?: string | null; bank_account?: string; manager_id?: ID | null;
+  nik?: string; npwp?: string; bank_name?: string | null; bank_account?: string; manager_id?: ID | null; project_id?: ID | null;
 }
 
 export function getEmployees(filters: EmployeeFilters = {}) {

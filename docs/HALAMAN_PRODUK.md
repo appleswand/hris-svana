@@ -17,9 +17,11 @@ Untuk UMKM, yayasan, dan lembaga sosial. Karyawan cukup absen dari HP dengan GPS
 ## Isi paket (hanya fitur berstatus Siap)
 
 - Data karyawan, struktur organisasi, kontrak, dan impor Excel
-- Absen GPS + selfie dari HP, tetap tercatat saat sinyal hilang
+- Absen GPS + selfie dari HP, tetap tercatat saat sinyal hilang, atau absen QR di kantor dengan kode yang berganti tiap 30 detik
 - Jadwal sif, cuti, izin, dan lembur dengan persetujuan atasan
-- Penggajian: PPh 21, BPJS, slip di aplikasi, file transfer bank, laporan pajak
+- Penggajian: PPh 21, BPJS, lembur, THR, komisi/honor/borongan, slip di aplikasi, file transfer bank sesuai template bank Anda, jurnal akuntansi, laporan pajak
+- Cocok untuk PT/CV, koperasi, yayasan, sekolah, klinik, dan kontraktor: proyek/program dengan anggaran, lisensi profesi yang diingatkan sebelum habis
+- Laporan harian dan KPI otomatis, Analitik Pemilik
 - Reimbursement, kasbon, aset, onboarding/offboarding, dan rekrutmen
 - Log audit, pusat privasi (UU PDP), dan akun dengan 4 peran
 - Tampilan kaca modern, mode gelap, dan bisa dipasang di layar HP
@@ -37,7 +39,7 @@ Untuk UMKM, yayasan, dan lembaga sosial. Karyawan cukup absen dari HP dengan GPS
 - **Perlu server sendiri?** Tidak. Cukup akun Cloudflare. Paket gratis bisa dipakai untuk mencoba; untuk pemakaian harian kami sarankan paket Workers berbayar.
 - **Apakah hitungan pajaknya pasti benar?** Hitungan mengikuti aturan PPh 21 dan BPJS yang berlaku. Kami tetap menyarankan Anda mencocokkan periode pertama dengan hitungan biasa Anda.
 - **Ada aplikasi di Play Store?** Belum. Aplikasi web bisa dipasang ke layar HP seperti aplikasi biasa.
-- **Apakah ada AI?** Asisten Vana menjawab pertanyaan karyawan dari data dan aturan tetap. Saat ini Vana belum memakai model AI.
+- **Apakah ada AI?** Vana menjawab dari data Anda dan dari Peraturan Perusahaan yang Anda unggah, dengan menyebut pasalnya. AI (Cloudflare Workers AI) bisa dinyalakan sebagai pilihan; tanpa AI, Vana tetap bekerja dengan aturan tetap.
 
 ## Jangan ditulis di halaman (belum benar)
 
@@ -46,6 +48,7 @@ Hindari klaim berikut:
 - "terintegrasi dengan bank/akuntansi";
 - "tanda tangan elektronik resmi";
 - "pengenalan wajah";
-- "kirim slip via WhatsApp";
+- "kirim slip via WhatsApp" (boleh ditulis "notifikasi WhatsApp lewat Fonnte, akun Fonnte disiapkan sendiri" setelah diuji);
+- "impor langsung ke Coretax";
 - "login Google";
 - "sudah dipakai ratusan perusahaan".

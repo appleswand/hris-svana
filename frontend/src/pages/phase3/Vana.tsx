@@ -128,7 +128,7 @@ export function Vana() {
         <img className="avatar" src="/vana.png" alt="Vana" />
         <div>
           <h1>{translate("Tanya Vana")}</h1>
-          <small>{translate("Jawaban Vana disusun otomatis dari aturan dan data HR, bukan model AI. Periksa sumbernya.")}</small>
+          <small>{translate("Vana menjawab dari data HR dan Peraturan Perusahaan. Jawaban yang dibuat AI selalu diberi tanda. Periksa sumbernya.")}</small>
         </div>
       </header>
       <Data query={{ ...query, data: query.data && { rows: query.data } }}>

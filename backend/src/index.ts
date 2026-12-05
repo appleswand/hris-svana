@@ -7,6 +7,9 @@ import { assistantRoutes } from './routes/assistant.ts'
 import { authRoutes } from './routes/auth.ts'
 import { coreRoutes } from './routes/core.ts'
 import { dailyRoutes } from './routes/daily.ts'
+import { moduleRoutes } from './routes/modules.ts'
+import { pushRoutes } from './channels.ts'
+import { aiRoutes } from './ai.ts'
 import { employeeRoutes } from './routes/employees.ts'
 import { engagementRoutes } from './routes/engagement.ts'
 import { featureRoutes } from './routes/features.ts'
@@ -17,13 +20,14 @@ import { exportFile, peopleRoutes } from './routes/people.ts'
 import { payrollRoutes } from './routes/payroll.ts'
 import { requestRoutes } from './routes/requests.ts'
 import { timeRoutes } from './routes/time.ts'
+import { assertWritable, saasRoutes } from './routes/saas.ts'
 import { now, serveSignedFile } from './shared.ts'
 import type { Ctx, Env, Route, User } from './types.ts'
 
 const PREFIX = '/api/v1'
 
 const compiled = [...authRoutes, ...coreRoutes, ...employeeRoutes, ...timeRoutes, ...payrollRoutes, ...requestRoutes, ...peopleRoutes,
-  ...assistantRoutes, ...growthRoutes, ...dailyRoutes, ...engagementRoutes, ...featureRoutes, ...enterpriseRoutes, ...governanceRoutes].map((route) => ({
+  ...assistantRoutes, ...growthRoutes, ...dailyRoutes, ...moduleRoutes, ...pushRoutes, ...aiRoutes, ...engagementRoutes, ...featureRoutes, ...enterpriseRoutes, ...governanceRoutes, ...saasRoutes].map((route) => ({
   route,
   pattern: new RegExp('^' + route.path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'),
 }))
@@ -104,6 +108,8 @@ async function handle(req: Request, env: Env, wait?: Ctx['wait']): Promise<Respo
 
   const params = Object.fromEntries(Object.entries(pattern.exec(path)!.groups ?? {}).map(([k, v]) => [k, decodeURIComponent(v)]))
   const ctx: Ctx = { env, req, url, params, user: user!, wait }
+  // Paket langganan habis: baca tetap boleh, ubah ditolak. Keluar dan ganti kata sandi tetap boleh.
+  if (user && req.method !== 'GET' && !['POST /auth/password', 'POST /auth/logout'].includes(`${req.method} ${route.path}`)) await assertWritable(ctx)
   const result = await route.handler(ctx)
   if (req.method !== 'GET' && user && !route.public && !route.optionalAuth && !NO_AUDIT.has(route.path)) {
     await audit(ctx, route, result).catch((error) => console.error('audit', error))

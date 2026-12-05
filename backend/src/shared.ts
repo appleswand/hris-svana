@@ -1,6 +1,7 @@
 // Fungsi bersama antar-rute: hak akses per karyawan, tautan berkas bertanda tangan, idempotensi.
 import { hmac, newToken, sha256Hex } from './crypto.ts'
 import { all, fail, first, isAdmin, json, run } from './http.ts'
+import { deliverChannels } from './channels.ts'
 import type { Ctx, Env, Row } from './types.ts'
 import { jakartaStamp } from './rules/time.ts'
 
@@ -97,6 +98,7 @@ export async function notify(c: Ctx, userIds: string[], title: string, bodyText:
     await run(c, 'INSERT INTO notifications (id, company_id, user_id, title, body, link, read, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
       crypto.randomUUID(), companyId, userId, title, bodyText, link, at)
   }
+  if (userIds.length && companyId === c.user?.company_id) await deliverChannels(c, userIds, { title, body: bodyText, link })
   // Teruskan ke webhook (untuk WhatsApp/email lewat layanan pihak ketiga). Impor dinamis: developer.ts mengimpor modul ini.
   if (userIds.length && companyId === c.user?.company_id
     && await first(c, "SELECT 1 x FROM webhooks WHERE company_id = ? AND active = 1 AND events_json LIKE '%notification.created%'", companyId)) {

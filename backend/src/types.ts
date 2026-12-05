@@ -24,7 +24,14 @@ export interface Env {
   DATA_KEY: string        // base64 32 byte, kunci AES-GCM untuk NIK, NPWP, rekening
   SIGNING_KEY: string     // rahasia HMAC untuk tautan berkas bertanda tangan
   SETUP_TOKEN: string     // dipakai sekali untuk POST /setup
+  SIGNUP_ENABLED?: string // '1' = pendaftaran mandiri (mode langganan) dibuka
+  SIGNUP_TRIAL_DAYS?: string
+  SIGNUP_MAX_EMPLOYEES?: string
+  PLATFORM_TOKEN?: string // rahasia operator platform untuk mengatur paket pelanggan
   PASSWORD_ITERATIONS?: string // opsional, 10000–100000; lihat crypto.ts
+  VAPID_JWK?: string          // opsional: kunci privat Web Push (JWK ECDSA P-256), dibuat scripts/pasang.sh
+  WA_TOKEN?: string           // opsional: token perangkat Fonnte untuk WhatsApp
+  AI?: { run(model: string, input: unknown): Promise<unknown> } // opsional: Workers AI ([ai] binding = "AI")
 }
 
 export type Row = Record<string, unknown>

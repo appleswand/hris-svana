@@ -194,14 +194,26 @@ test('alur Fase 1 dari penyiapan sampai slip gaji', async (t) => {
     assert.equal(locked.data.status, 'dikunci')
     const journal = (await call('GET', `/payroll-runs/${runId}/journal`, { token: owner })).data.text.replace(/^\ufeff/, '').split('\r\n').slice(1)
       .map((row: string) => row.split(','))
-    const debit = journal.reduce((t: number, r: string[]) => t + Number(r[1]), 0)
+    const debit = journal.reduce((t: number, r: string[]) => t + Number(r[3]), 0)
     assert.ok(debit > 0)
-    assert.equal(debit, journal.reduce((t: number, r: string[]) => t + Number(r[2]), 0)) // jurnal seimbang
+    assert.equal(debit, journal.reduce((t: number, r: string[]) => t + Number(r[4]), 0)) // jurnal seimbang
     assert.equal((await call('POST', `/payroll-runs/${runId}/calculate`, { token: owner })).status, 409)
 
     const bank = await call('GET', `/payroll-runs/${runId}/bank-file`, { token: owner })
     assert.match(bank.res.headers.get('Content-Type')!, /text\/csv/)
     assert.ok(bank.data.text.includes('1234567890'))
+    // Format bank dan kode akun mengikuti pengaturan perusahaan.
+    assert.equal((await call('PATCH', '/company', { token: owner, json: { bank_format: { columns: ['jumlah'] } } })).status, 422)
+    assert.equal((await call('PATCH', '/company', { token: owner, json: { journal_accounts: { bukan: '1' } } })).status, 422)
+    assert.equal((await call('PATCH', '/company', { token: owner, json: {
+      bank_format: { columns: ['rekening_sumber', 'rekening', 'nama', 'jumlah'], separator: ';', header: false, source_account: '999-888' },
+      journal_accounts: { gaji: '6101', utang_gaji: '2101' },
+    } })).status, 200)
+    const custom = (await call('GET', `/payroll-runs/${runId}/bank-file`, { token: owner })).data.text.replace(/^\ufeff/, '').split('\r\n')
+    assert.ok(custom.every((l: string) => /^999888;\d*;[^;]+;\d+$/.test(l)) && custom.some((l: string) => l.includes(";1234567890;")))
+    const coded = (await call('GET', `/payroll-runs/${runId}/journal`, { token: owner })).data.text
+    assert.match(coded, /,6101,Beban gaji dan upah,/)
+    assert.match(coded, /,2101,Utang gaji/)
 
     await call('POST', `/payroll-runs/${runId}/send-payslips`, { token: owner })
     const mine = (await call('GET', '/payslips/me', { token: budiToken })).data.data

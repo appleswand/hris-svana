@@ -2,6 +2,7 @@ import { translate } from '../../i18n'
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getDailyReports, getReportForm, reviewDailyReport, submitDailyReport } from '../../api/daily'
+import { getReportSummary } from '../../api/policy'
 import { getPerformance } from '../../api/performance'
 import { getEmployee } from '../../api/employees'
 import { useSession } from '../../components/session'
@@ -21,6 +22,7 @@ export function DailyReports({ admin = false }: { admin?: boolean }) {
       <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{translate(t)}</button>)}</nav>}
     {tab === 'Laporan saya' && me.employee_id && <><ReportForm /><ReportList scope="me" /></>}
     {tab === 'Laporan saya' && !me.employee_id && <Empty title="Akun ini belum terhubung dengan data karyawan" />}
+    {reviewer && tab !== 'Laporan saya' && <TeamSummary />}
     {tab === 'Perlu validasi' && <ReportList status="diajukan" review />}
     {tab === 'Riwayat tim' && <ReportList />}
   </>
@@ -125,4 +127,16 @@ export function MyKpi() {
       </section>)}</div> : <Empty title="Belum ada KPI untuk Anda" description="Admin HR atau atasan Anda akan menetapkan target." />
     }}</Data>
   </>
+}
+
+/** Ringkasan 7 hari laporan tim: AI bila Pemilik menyalakan, selain itu rekap jumlah dan kendala. */
+function TeamSummary() {
+  const query = useQuery({ queryKey: ['report-summary'], queryFn: () => getReportSummary() })
+  return <section className="panel section"><h2>{translate('Ringkasan 7 hari terakhir')}</h2>
+    <Data query={query}>{(s) => <>
+      <p>{s.report_count} {translate('laporan dari')} {s.people} {translate('orang')} · {s.waiting} {translate('menunggu validasi')}</p>
+      {s.summary && <p style={{ whiteSpace: 'pre-wrap' }}>{s.summary}</p>}
+      {!s.summary && !!s.obstacles.length && <><h3>{translate('Kendala yang dilaporkan')}</h3><ul>{s.obstacles.slice(0, 10).map((o) => <li key={o}>{o}</li>)}</ul></>}
+    </>}</Data>
+  </section>
 }

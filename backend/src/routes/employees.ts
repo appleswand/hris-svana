@@ -7,11 +7,12 @@ import { parsePtkp } from '../rules/tax.ts'
 import { excelDate, readFirstSheet } from '../rules/xlsx.ts'
 import { employeeScope, loadEmployee, notify, now, signedUrl, storeUpload, usersOfEmployees } from '../shared.ts'
 import type { Ctx, Route, Row } from '../types.ts'
+import { assertSeats } from './saas.ts'
 
 const STATUSES = ['aktif', 'cuti', 'resign', 'phk']
 const TYPES = ['PKWTT', 'PKWT', 'harian', 'magang', 'relawan']
 const PLAIN = ['employee_no', 'full_name', 'email', 'phone_wa', 'gender', 'birth_date', 'join_date', 'status', 'employment_type',
-  'org_unit_id', 'position_id', 'work_location_id', 'ptkp_status', 'manager_id', 'bank_name', 'entity_id']
+  'org_unit_id', 'position_id', 'work_location_id', 'ptkp_status', 'manager_id', 'bank_name', 'entity_id', 'project_id']
 const SECRET = ['nik', 'npwp', 'bank_account']
 export const IMPORT_COLUMNS = ['employee_no', 'full_name', 'email', 'phone_wa', 'gender', 'birth_date', 'join_date', 'status',
   'employment_type', 'org_unit_id', 'position_id', 'work_location_id', 'ptkp_status']
@@ -79,6 +80,7 @@ async function validate(c: Ctx, data: Row, partial: boolean, selfId?: string) {
   if (has('work_location_id') && !await first(c, 'SELECT id FROM work_locations WHERE id = ? AND company_id = ?', data.work_location_id, company)) issues.work_location_id = 'Lokasi kerja tidak ditemukan.'
   if (has('manager_id') && (data.manager_id === selfId || !await first(c, 'SELECT id FROM employees WHERE id = ? AND company_id = ?', data.manager_id, company))) issues.manager_id = 'Atasan tidak valid.'
   if (has('entity_id') && !await first(c, 'SELECT id FROM entities WHERE id = ? AND company_id = ?', data.entity_id, company)) issues.entity_id = 'Entitas tidak ditemukan.'
+  if (has('project_id') && !await first(c, 'SELECT id FROM projects WHERE id = ? AND company_id = ?', data.project_id, company)) issues.project_id = 'Proyek/program tidak ditemukan.'
   if (has('employee_no') && await first(c, 'SELECT id FROM employees WHERE company_id = ? AND employee_no = ? AND id IS NOT ?', company, data.employee_no, selfId ?? null)) issues.employee_no = 'Nomor karyawan sudah dipakai.'
   return issues
 }
@@ -137,6 +139,7 @@ export const employeeRoutes: Route[] = [
       const data = await body(c)
       const issues = await validate(c, data, false)
       if (Object.keys(issues).length) fail(422, 'validasi', 'Periksa kembali isian karyawan.', issues)
+      await assertSeats(c, 1)
       const { id, statement } = await insertEmployee(c, data)
       await statement.run()
       return json(await employeeRow(c, (await first(c, 'SELECT * FROM employees WHERE id = ?', id))!), 201)
@@ -197,6 +200,7 @@ export const employeeRoutes: Route[] = [
         else statements.push((await insertEmployee(c, data)).statement)
       }
       if (Object.keys(errors).length) fail(422, 'impor_tidak_valid', `${Object.keys(errors).length} baris perlu diperbaiki. Tidak ada data yang disimpan.`, errors)
+      await assertSeats(c, statements.length)
       await c.env.DB.batch(statements)
       return { imported: statements.length }
     },

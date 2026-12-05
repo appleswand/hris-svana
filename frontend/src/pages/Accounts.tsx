@@ -6,6 +6,7 @@ import { changePassword, createAccount, getAccounts, resetPassword, updateAccoun
 import { getEmployees } from '../api/employees'
 import { roles } from '../api/session'
 import { useSession } from '../components/session'
+import { PushToggle } from '../components/PushToggle'
 import { Badge, ConfirmDialog, Data, Failure, Field, Heading, Table } from '../components/ui'
 import { date } from '../format'
 import type { Me, Role } from '../types'
@@ -59,6 +60,7 @@ export function MyAccount() {
     <dl className="summary"><div><dt>{translate('Masuk dengan')}</dt><dd>{me.login ?? translate('Token akses (belum ada email/WhatsApp)')}</dd></div>
       <div><dt>{translate('Peran')}</dt><dd>{translate(roles[me.role])}</dd></div></dl>
     <PasswordForm me={me} onDone={() => void client.invalidateQueries({ queryKey: ['session'] })} />
+    <PushToggle />
   </section>
 }
 

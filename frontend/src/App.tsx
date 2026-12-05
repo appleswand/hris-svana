@@ -16,6 +16,7 @@ import { Login } from './pages/Login'
 import './components/InstallApp' // tangkap ajakan pasang aplikasi sejak awal
 import { Accounts, ForcePasswordChange, MyAccountPage } from './pages/Accounts'
 import { logoutSession } from './api/account'
+import { date } from './format'
 const AdminDashboard=lazy(()=>import('./pages/Dashboard').then(m=>({default:m.AdminDashboard})))
 const EmployeeHome=lazy(()=>import('./pages/Dashboard').then(m=>({default:m.EmployeeHome})))
 const Contracts=lazy(()=>import('./pages/People').then(m=>({default:m.Contracts})))
@@ -47,6 +48,13 @@ const Taxes = lazy(() => import('./pages/phase2/Operations').then((module) => ({
 const Documents = lazy(() => import('./pages/phase2/Operations').then((module) => ({ default: module.Documents })))
 const Team = lazy(() => import('./pages/phase2/Team').then((module) => ({ default: module.Team })))
 
+const Projects=lazy(()=>import('./pages/Modules').then(m=>({default:m.Projects})))
+const VariablePay=lazy(()=>import('./pages/Modules').then(m=>({default:m.VariablePay})))
+const Credentials=lazy(()=>import('./pages/Modules').then(m=>({default:m.Credentials})))
+const OwnerAnalytics=lazy(()=>import('./pages/Modules').then(m=>({default:m.OwnerAnalytics})))
+const Policies=lazy(()=>import('./pages/Policies').then(m=>({default:m.Policies})))
+const Kiosk=lazy(()=>import('./pages/Kiosk').then(m=>({default:m.Kiosk})))
+const QrAttendance=lazy(()=>import('./pages/Kiosk').then(m=>({default:m.QrAttendance})))
 const Vana=lazy(()=>import('./pages/phase3/Vana').then(module=>({default:module.Vana})))
 const VanaPanel=lazy(()=>import('./pages/phase3/Vana').then(module=>({default:module.VanaPanel})))
 const Radar=lazy(()=>import('./pages/phase3/Performance').then(module=>({default:module.Radar})))
@@ -69,16 +77,20 @@ const Developer=lazy(()=>import('./pages/enterprise/Settings').then(m=>({default
 const adminLinks = [
   ...areas.map(([path,title])=>({path,title,group:"Enterprise",phase2:false,icon:Settings,restricted:true,hrOnly:!["konsolidasi","analitik"].includes(path)})),
   { path: '', title: 'Ringkasan', icon: LayoutDashboard, group: 'Utama' },
+  { path: 'analitik-pemilik', title: 'Analitik Pemilik', icon: LayoutDashboard, group: 'Utama', restricted: true },
   { path: 'karyawan', title: 'Karyawan', icon: Users, group: 'Organisasi' },
   { path: 'struktur', title: 'Struktur organisasi', icon: Network, group: 'Organisasi' },
   { path: 'kontrak', title: 'Kontrak kerja', icon: FileClock, group: 'Organisasi' },
   { path: 'lokasi', title: 'Lokasi kerja', icon: MapPin, group: 'Organisasi' },
   { path: 'pengguna', title: 'Akun pengguna', icon: KeyRound, group: 'Organisasi', restricted: true },
+  { path: 'proyek', title: 'Proyek dan program', icon: Network, group: 'Organisasi', restricted: true },
+  { path: 'lisensi', title: 'Lisensi profesi', icon: FileClock, group: 'Organisasi', restricted: true },
   { path: 'jadwal', title: 'Jadwal dan sif', icon: CalendarDays, group: 'Operasional' },
   { path: 'kehadiran', title: 'Kehadiran', icon: Clock3, group: 'Operasional' },
   { path: 'cuti', title: 'Cuti dan izin', icon: ClipboardCheck, group: 'Operasional' },
   { path: 'penggajian', title: 'Penggajian', icon: Wallet, group: 'Keuangan', restricted: true },
   { path: 'komponen-gaji', title: 'Komponen gaji', icon: FileText, group: 'Keuangan', restricted: true },
+  { path: 'upah-variabel', title: 'Upah variabel', icon: Wallet, group: 'Keuangan', restricted: true },
   { path: 'laporan', title: 'Laporan', icon: FileText, group: 'Keuangan', restricted: true },
   { path: 'pengaturan', title: 'Pengaturan', icon: Settings, group: 'Keuangan', restricted: true },
   { path: 'alur', title: 'Alur persetujuan', icon: Network, group: 'Layanan HR', restricted: true, phase2: true },
@@ -94,10 +106,13 @@ const adminLinks = [
   { path:'radar',title:'Radar kepatuhan',icon:FileClock,group:'Pengembangan',hrOnly:true },
   { path:'kinerja',title:'Kinerja',icon:ClipboardCheck,group:'Pengembangan',hrOnly:true },
   { path:'laporan-harian',title:'Laporan harian',icon:FileText,group:'Pengembangan' },
+  { path:'kebijakan',title:'Peraturan dan SOP',icon:FileText,group:'Pengembangan' },
   { path:'belajar',title:'Belajar',icon:FileText,group:'Pengembangan' },
   { path:'engagement',title:'Ruang bersama',icon:Users,group:'Pengembangan' },
   { path:'nirlaba',title:'Program nirlaba',icon:House,group:'Pengembangan',hrOnly:true },
 ]
+// Istilah menu "Karyawan" sesuai jenis organisasi (dipilih Pemilik di Pengaturan).
+const ORG_TERMS: Record<string, string> = { sekolah: 'Guru dan staf', klinik: 'Tenaga kesehatan dan staf', yayasan: 'Pengurus dan staf', koperasi: 'Pengurus dan karyawan' }
 const appLinks = [
   { path: '', title: 'Beranda', icon: House },
   { path: 'kehadiran', title: 'Absen', icon: Clock3 },
@@ -152,7 +167,8 @@ function Layout({ mobile, logout }: { mobile?: boolean; logout: () => void }) {
   const [dark, setDark] = useState(() => localStorage.getItem('svana_theme') === 'gelap')
   const path = useLocation().pathname.split('/')[2] ?? ''
   const features=useFeatures()
-  const links = adminLinks.filter((item) => (!item.hrOnly || me.role==='admin_hr') && (item.path!=='nirlaba'||features.data?.nonprofit_mode) && (!item.restricted || me.role !== 'manajer') && (!item.phase2 || me.role !== 'owner' || ['pajak','persetujuan','lembur'].includes(item.path)))
+  const term = ORG_TERMS[me.company.org_type ?? '']
+  const links = adminLinks.map((item) => item.path === 'karyawan' && term ? { ...item, title: term } : item).filter((item) => (!item.hrOnly || me.role==='admin_hr') && (item.path!=='nirlaba'||features.data?.nonprofit_mode) && (!item.restricted || me.role !== 'manajer') && (!item.phase2 || me.role !== 'owner' || ['pajak','persetujuan','lembur'].includes(item.path)))
   const active = links.find((item) => item.path === path)
   function toggleTheme() {
     document.documentElement.dataset.theme = dark ? 'terang' : 'gelap'
@@ -182,6 +198,7 @@ function Layout({ mobile, logout }: { mobile?: boolean; logout: () => void }) {
     </header>
     <main id="main" className="content">
       {!mobile && <nav className="breadcrumb" aria-label="Breadcrumb"><Link to="/admin">Admin</Link><ChevronRight size={14} /><span aria-current="page">{translate(active?.title ?? 'Ringkasan')}</span></nav>}
+      <PlanNotice />
       <Suspense fallback={<Loading />}><Outlet key={scope+'-'+language} /></Suspense>
     </main>
     {mobile && <nav className="bottom-nav" aria-label={tr("Menu karyawan")}>{(me.role === 'manajer' ? [...appLinks, { path: 'tim', title: 'Tim', icon: Users }] : appLinks).map(({ path, title, icon: Icon }) => <NavLink key={path} end={!path} to={path ? `/app/${path}` : '/app'}><Icon size={21} /><span>{translate(title)}</span></NavLink>)}</nav>}
@@ -207,12 +224,28 @@ function AttendanceSync() {
   return null
 }
 
+/** Pengingat masa langganan (mode langganan saja). Paket habis: data tetap bisa dilihat, tidak bisa diubah. */
+function PlanNotice() {
+  const { company, role } = useSession()
+  if (!company.plan || company.plan === 'mandiri') return null
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
+  const soon = new Date(Date.now() + 7 * 3600_000 + 7 * 86_400_000).toISOString().slice(0, 10)
+  const ended = company.plan === 'berhenti' || (!!company.plan_until && company.plan_until < today)
+  if (!ended && !(company.plan_until && company.plan_until <= soon)) return null
+  const who = role === 'owner' || role === 'admin_hr' ? tr('Hubungi penyedia untuk memperpanjang.') : tr('Hubungi Admin HR.')
+  return <section className="panel section" role="status">
+    <strong>{ended ? tr('Masa langganan berakhir.') : `${tr(company.plan === 'uji_coba' ? 'Masa uji coba berakhir' : 'Masa langganan berakhir')} ${date(company.plan_until!)}.`}</strong>
+    <p>{ended ? tr('Data tetap bisa dilihat dan diunduh, tetapi tidak bisa diubah.') : ''} {who}</p>
+  </section>
+}
+
 function Session() {
   const navigate = useNavigate()
   const client = useQueryClient()
   const [token, setToken] = useState(() => localStorage.getItem('hris_token'))
   const query = useQuery({ queryKey: ['session', token], queryFn: getMe, enabled: !!token, retry: false })
-  function login(value: string) { localStorage.setItem('hris_token', value); setToken(value); navigate('/', { replace: true }) }
+  // Tetap di alamat yang dibuka (mis. tautan QR absen), bukan selalu ke beranda.
+  function login(value: string) { localStorage.setItem('hris_token', value); setToken(value); navigate(window.location.pathname + window.location.search, { replace: true }) }
   function logout() { void logoutSession(); localStorage.removeItem('hris_token'); setToken(null); client.clear(); navigate('/login', { replace: true }) }
   if (!token) return <Login onLogin={login} />
   if (query.isPending) return <main className="section"><Loading /></main>
@@ -221,11 +254,12 @@ function Session() {
   if (me.must_change_password) return <ForcePasswordChange me={me} logout={logout} onDone={() => void query.refetch()} />
   const home = me.role === 'karyawan' ? '/app' : '/admin'
   return <SessionContext.Provider value={me}><AttendanceSync /><Routes>
+    {!['karyawan','manajer'].includes(me.role) && <Route path="/app/absen-qr" element={<main className="content"><QrAttendance /></main>} />}
     <Route path="/admin" element={me.role !== 'karyawan' ? <Layout logout={logout} /> : <Navigate replace to={home} />}>
       {me.role!=="manajer"&&<><Route path="konsolidasi" element={<Consolidation/>}/><Route path="analitik" element={<Analytics/>}/></>}
       {me.role==="admin_hr"&&<><Route path="integrasi" element={<Integrations/>}/><Route path="peran" element={<Roles/>}/><Route path="audit" element={<Audit/>}/><Route path="privasi" element={<Privacy/>}/><Route path="sso" element={<Sso/>}/><Route path="branding" element={<Brand/>}/><Route path="pengembang" element={<Developer/>}/></>}
       {me.role==='admin_hr' && <><Route path="radar" element={<Radar/>}/><Route path="kinerja" element={<Performance/>}/><Route path="nirlaba" element={<FeatureGate flag="nonprofit_mode" home="/admin"><Nonprofit/></FeatureGate>}/></>}
-      <Route path="belajar" element={<Learning/>}/><Route path="engagement" element={<Engagement admin/>}/><Route path="laporan-harian" element={<DailyReports admin/>}/>
+      <Route path="belajar" element={<Learning/>}/><Route path="engagement" element={<Engagement admin/>}/><Route path="laporan-harian" element={<DailyReports admin/>}/><Route path="kebijakan" element={<Policies/>}/>
       <Route index element={<AdminDashboard />} /><Route path="karyawan" element={<Employees />} /><Route path="karyawan/:id" element={<EmployeeDetail />} />
       <Route path="struktur" element={<Organization />} /><Route path="akun" element={<MyAccountPage />} />{me.role !== 'manajer' && <Route path="pengguna" element={<Accounts />} />}<Route path="kontrak" element={<Contracts />} /><Route path="lokasi" element={<Locations />} />
       <Route path="jadwal" element={<Schedule />} /><Route path="kehadiran" element={<Attendance />} /><Route path="cuti" element={<Leave />} />
@@ -242,10 +276,11 @@ function Session() {
       {me.role !== 'manajer' && <>
         <Route path="penggajian" element={<Payroll />} /><Route path="komponen-gaji" element={<PayComponents />} />
         <Route path="laporan" element={<Reports />} /><Route path="pengaturan" element={<CompanySettings />} />
+        <Route path="analitik-pemilik" element={<OwnerAnalytics />} /><Route path="proyek" element={<Projects />} /><Route path="lisensi" element={<Credentials />} /><Route path="upah-variabel" element={<VariablePay />} />
       </>}
     </Route>
     <Route path="/app" element={['karyawan','manajer'].includes(me.role) ? <Layout mobile logout={logout} /> : <Navigate replace to={home} />}>
-      <Route path="privasi" element={<Privacy personal/>}/><Route path="vana" element={<Vana/>}/><Route path="laporan" element={<DailyReports/>}/><Route path="kpi" element={<MyKpi/>}/><Route path="belajar" element={<Learning/>}/><Route path="engagement" element={<Engagement/>}/><Route path="dompet" element={<FeatureGate flag="wallet_enabled" home="/app"><WalletPage/></FeatureGate>}/>
+      <Route path="privasi" element={<Privacy personal/>}/><Route path="vana" element={<Vana/>}/><Route path="laporan" element={<DailyReports/>}/><Route path="kpi" element={<MyKpi/>}/><Route path="absen-qr" element={<QrAttendance/>}/><Route path="kebijakan" element={<Policies/>}/><Route path="belajar" element={<Learning/>}/><Route path="engagement" element={<Engagement/>}/><Route path="dompet" element={<FeatureGate flag="wallet_enabled" home="/app"><WalletPage/></FeatureGate>}/>
       <Route index element={<EmployeeHome />} /><Route path="kehadiran" element={<Attendance employeeView />} /><Route path="cuti" element={<Leave employeeView />} />
       <Route path="layanan" element={<EmployeeRequests />} /><Route path="onboarding" element={<Onboarding personal />} /><Route path="offboarding" element={<Offboarding personal />} /><Route path="dokumen" element={<Documents personal />} />
       {me.role === 'manajer' && <Route path="tim" element={<Team />} />}
@@ -255,4 +290,4 @@ function Session() {
   </Routes></SessionContext.Provider>
 }
 
-export function App() { return <BrowserRouter><Suspense fallback={<Loading />}><Routes><Route path="/karier/:jobId?" element={<Careers />} /><Route path="*" element={<Session />} /></Routes></Suspense></BrowserRouter> }
+export function App() { return <BrowserRouter><Suspense fallback={<Loading />}><Routes><Route path="/karier/:jobId?" element={<Careers />} /><Route path="/kiosk" element={<Kiosk />} /><Route path="*" element={<Session />} /></Routes></Suspense></BrowserRouter> }

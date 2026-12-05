@@ -9,6 +9,7 @@ import { date, localToday } from '../format'
 import { addDays, format, parseISO } from 'date-fns'
 import { ScheduleGrid } from './ScheduleGrid'
 import type { WorkLocation } from '../types'
+import { createKey } from '../api/enterprise/developer'
 
 export function Schedule({ employeeView = false }: { employeeView?: boolean }) {
   const me = useSession()
@@ -132,7 +133,24 @@ export function Locations() {
         <div className="section-head"><div><h2>{active.name}</h2><p>{active.address} {translate("· Radius")} {active.radius_m} m</p></div>
           {me.role === 'admin_hr' && <button onClick={() => { mutation.reset(); setEditing(active) }}>{translate("Ubah lokasi")}</button>}</div>
         <LocationMap key={`${active.id}-${active.lat}-${active.lng}-${active.radius_m}`} location={active} />
+        {me.role === 'admin_hr' && <KioskSetup key={active.id} location={active} />}
       </> : <Empty title={translate("Belum ada lokasi kerja")} action={add} />
     }}</Data></section>
   </>
+}
+
+/** Tautan layar kiosk QR untuk satu lokasi: dibuka sekali di tablet/HP kantor. Kuncinya hanya bisa mengambil kode QR. */
+function KioskSetup({ location }: { location: WorkLocation }) {
+  const create = useMutation({ mutationFn: () => createKey(`Kiosk ${location.name}`, ['kiosk']) })
+  const link = create.data ? `${window.location.origin}/kiosk?k=${encodeURIComponent(create.data.secret)}&l=${encodeURIComponent(location.id)}` : ''
+  return <div className="stack">
+    <h3>{translate("Absen QR (kiosk)")}</h3>
+    <p>{translate("Pasang tablet atau HP bekas di kantor. Layarnya menampilkan QR yang berganti tiap 30 detik; karyawan memindainya dengan kamera HP. Absen dari luar kantor jadi jauh lebih sulit, termasuk dengan fake GPS: kode yang difoto lalu dikirim ke orang lain kedaluwarsa dalam 1 menit.")}</p>
+    {!link && <button disabled={create.isPending} onClick={() => create.mutate()}>{translate("Buat tautan kiosk untuk lokasi ini")}</button>}
+    {create.error && <Failure error={create.error} />}
+    {link && <><p className="badge amber">{translate("Tautan ini hanya tampil sekali. Buka di perangkat kiosk, lalu tutup halaman ini.")}</p>
+      <code className="temp-secret">{link}</code>
+      <div className="actions"><button onClick={() => void navigator.clipboard?.writeText(link)}>{translate("Salin tautan")}</button></div>
+      <p>{translate("Kunci kiosk bisa dicabut kapan saja di Enterprise → Pengembang.")}</p></>}
+  </div>
 }

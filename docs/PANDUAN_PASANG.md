@@ -28,7 +28,8 @@ Waktu: sekitar 30–45 menit. Bila ingin dipasangkan, pilih paket "dipasangkan" 
    - Browser terbuka untuk masuk ke Cloudflare. Klik **Allow**.
    - **Alamat tampilan**: kosongkan dulu bila belum ada. Anda bisa mengisinya nanti di Langkah 3.
    - **Membuat tabel database**: bila ditanya `Ok to proceed?`, ketik `y` lalu Enter.
-   - **Nama perusahaan**, **nama Anda**, **email atau nomor WhatsApp**, dan **kata sandi**. Kata sandi tidak terlihat saat diketik; itu normal.
+   - **Token Fonnte untuk WhatsApp**: kosongkan (tekan Enter) bila belum punya akun Fonnte. Bisa diisi kapan saja dengan menjalankan skrip ini lagi.
+   - **Nama perusahaan**, **jenis organisasi** (pilih nomor 1–7), **nama Anda**, **email atau nomor WhatsApp**, dan **kata sandi**. Kata sandi tidak terlihat saat diketik; itu normal.
 5. Di akhir muncul tulisan hijau **"Selesai. Mesin HRIS sudah berjalan."** beserta **Alamat mesin (API)**. Catat alamat itu.
 
 Semua kunci rahasia tersimpan di **Keychain** Mac Anda dengan nama yang diawali `hris-svana`.
@@ -62,6 +63,30 @@ Saat ditanya **Alamat tampilan**, tempel alamat dari Langkah 2. Langkah lain oto
 1. Buka alamat tampilan di browser.
 2. Masuk dengan email/nomor WhatsApp dan kata sandi dari Langkah 1.
 3. Lanjutkan dengan `MULAI_PAKAI.md`.
+
+## Pilihan: WhatsApp, push ke HP, dan AI
+
+- **Push ke HP**: kuncinya dibuat otomatis oleh `pasang.sh`. Tiap pengguna menyalakannya sendiri di **Akun saya**.
+- **WhatsApp**: daftar di fonnte.com, sambungkan nomor WhatsApp kantor, salin tokennya, lalu jalankan `bash scripts/pasang.sh` dan tempel token saat ditanya. Setelah itu Pemilik mencentang **Kirim notifikasi lewat WhatsApp** di Pengaturan. Biaya Fonnte dibayar sendiri ke Fonnte.
+- **AI untuk Vana**: `pasang.sh` sudah menyambungkan Workers AI. Pemilik tinggal mencentang **Gunakan AI** di Pengaturan, lalu Admin HR mengunggah Peraturan Perusahaan di menu **Pengembangan → Peraturan dan SOP**. Workers AI punya kuota gratis harian; di atas itu ditagih Cloudflare.
+
+## Pilihan: mode langganan (SaaS)
+
+Untuk menjual HRIS sebagai langganan dari satu server Anda sendiri (bukan dipasang di akun pembeli):
+
+```
+cd backend
+bash scripts/langganan.sh nyalakan
+```
+
+Lalu bangun ulang tampilan dengan tambahan `VITE_SIGNUP_ENABLED=true` (lihat Langkah 2). Halaman masuk akan menampilkan **Daftar organisasi baru**. Pelanggan baru mendapat uji coba 14 hari dan maksimal 25 karyawan. Setelah pelanggan membayar (penagihan manual):
+
+```
+bash scripts/langganan.sh daftar                              # lihat ID pelanggan
+bash scripts/langganan.sh atur ID_PELANGGAN aktif 2027-12-31 50
+```
+
+Bila masa paket habis, pelanggan tetap bisa melihat dan mengunduh datanya, tetapi tidak bisa mengubah apa pun. Catatan: semua pelanggan berbagi satu database dan satu `DATA_KEY`. Anda bertindak sebagai pemroses data pribadi milik pelanggan, jadi perjanjian pemrosesan data (UU PDP) perlu disiapkan.
 
 ## Memperbarui ke versi baru
 

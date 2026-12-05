@@ -7,6 +7,7 @@ import { addDays, addMonths, contractWarning, daysBetween, jakartaDate, jakartaS
 import { employeeScope, idempotent, notify, now } from '../shared.ts'
 import type { Ctx, Route, Row } from '../types.ts'
 import { balances } from './time.ts'
+import { policyAnswer } from '../ai.ts'
 
 type Severity = 'info' | 'peringatan' | 'kritis'
 interface Item { id: string; category: string; severity: Severity; title: string; detail: string; affected_count: number; link: string; due_date: string | null }
@@ -35,6 +36,16 @@ export async function complianceItems(c: Ctx, entity?: string): Promise<Item[]> 
   const company = (await first(c, 'SELECT * FROM companies WHERE id = ?', c.user.company_id))!
   const items: Item[] = []
   const push = (item: Item) => { if (item.affected_count > 0) items.push(item) }
+
+  // Lisensi profesi (STR, SIP, sertifikat): habis atau habis dalam 60 hari.
+  const licences = await all(c, `SELECT k.expires_on FROM credentials k JOIN employees e ON e.id = k.employee_id
+    WHERE k.company_id = ? AND ${ACTIVE} AND k.expires_on IS NOT NULL${ent}`, c.user.company_id, ...entArgs)
+  const licenceExpired = licences.filter((k) => String(k.expires_on) < today)
+  const licenceEnding = licences.filter((k) => String(k.expires_on) >= today && daysBetween(today, String(k.expires_on)) <= 60)
+  push({ id: 'lisensi-habis', category: 'dokumen', severity: 'kritis', title: 'Lisensi profesi sudah habis', detail: 'STR, SIP, atau sertifikat yang sudah tidak berlaku. Karyawan mungkin tidak boleh bertugas sampai diperpanjang.',
+    link: '/admin/lisensi', due_date: licenceExpired.map((k) => String(k.expires_on)).sort()[0] ?? null, affected_count: licenceExpired.length })
+  push({ id: 'lisensi-berakhir', category: 'dokumen', severity: 'peringatan', title: 'Lisensi profesi habis dalam 60 hari', detail: 'Ingatkan karyawan memperpanjang sebelum habis.',
+    link: '/admin/lisensi', due_date: licenceEnding.map((k) => String(k.expires_on)).sort()[0] ?? null, affected_count: licenceEnding.length })
 
   // Kontrak: kontrak terbaru setiap karyawan aktif.
   const contracts = await all(c, `SELECT k.*, e.full_name FROM contracts k JOIN employees e ON e.id = k.employee_id
@@ -167,6 +178,12 @@ export async function answer(c: Ctx, question: string): Promise<Answer> {
   const app = c.user.role === 'karyawan' || c.user.role === 'manajer'
   const today = jakartaDate()
 
+  // Pertanyaan tentang aturan ("berapa lama cuti melahirkan menurut peraturan?") dijawab dari Peraturan Perusahaan dulu.
+  if (/aturan|ketentuan|peraturan|pasal|kebijakan|\bsop\b|bolehkah|apakah boleh/.test(q)) {
+    const policy = await policyAnswer(c, question, app).catch(() => null)
+    if (policy) return policy
+  }
+
   if (/kontrak|pkwt/.test(q) && (admin || c.user.role === 'manajer')) {
     const scope = employeeScope(c)
     const until = addDays(today, 60)
@@ -252,7 +269,11 @@ export async function answer(c: Ctx, question: string): Promise<Answer> {
     }
   }
 
-  const topics = ['saldo cuti', 'slip gaji dan potongan', 'kehadiran bulan ini', 'lembur minggu ini']
+  // Pertanyaan lain: cari di Peraturan Perusahaan (kutipan, atau jawaban AI bila Pemilik menyalakannya).
+  const policy = await policyAnswer(c, question, app).catch(() => null)
+  if (policy) return policy
+
+  const topics = ['saldo cuti', 'slip gaji dan potongan', 'kehadiran bulan ini', 'lembur minggu ini', 'isi Peraturan Perusahaan']
   if (admin || c.user.role === 'manajer') topics.push('kontrak yang akan berakhir')
   if (admin) topics.push('radar kepatuhan')
   return {
