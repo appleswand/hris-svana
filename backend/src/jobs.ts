@@ -64,3 +64,19 @@ export async function runDaily(env: Env, now = Date.now()) {
   }
   return results
 }
+
+let checked = '' // per isolat: database dicek paling banyak sekali sehari
+/** Tugas harian jalan pada permintaan pertama tiap hari WIB, jadi tidak butuh cron. Hari tanpa permintaan disusulkan (maks. 7 hari). */
+export async function runIfDue(env: Env, now = Date.now()) {
+  const today = jakartaDate(now)
+  if (checked === today) return null
+  checked = today
+  const last = await env.DB.prepare('SELECT MAX(day) AS day FROM job_runs').first() as { day: string | null } | null
+  const claim = await env.DB.prepare('INSERT OR IGNORE INTO job_runs (day, ran_at) VALUES (?, ?)').bind(today, jakartaStamp(now)).run()
+  if (!claim.meta.changes) return null // sudah dijalankan isolat lain
+  const week = addDays(today, -7)
+  for (let d = last?.day && last.day > week ? last.day : addDays(today, -1); d < addDays(today, -1); d = addDays(d, 1)) {
+    await markAbsences(env, d).catch((error) => console.error('alpa susulan gagal', d, error))
+  }
+  return runDaily(env, now)
+}

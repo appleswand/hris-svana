@@ -50,8 +50,9 @@ say "6/8 Membuat tabel database"
 "$W" d1 migrations apply hris-svana --remote
 
 say "7/8 Memasang mesin dan kunci rahasia"
-# Jadwal harian 00.15 WIB (17.15 UTC): alpa otomatis, hapus selfie lewat masa simpan, cadangan database ke R2.
-grep -q '^\[triggers\]' wrangler.toml || printf '\n[triggers]\ncrons = ["15 17 * * *"]\n' >> wrangler.toml
+# Tugas harian kini jalan pada permintaan pertama tiap hari, tanpa cron (paket gratis dibatasi 5 cron per akun).
+# Hapus jadwal cron yang dulu ditambahkan versi lama skrip ini.
+perl -0pi -e 's/\n\[triggers\]\ncrons = \["15 17 \* \* \*"\]\n//' wrangler.toml
 # Workers AI (opsional; tetap mati sampai Pemilik menyalakan "Gunakan AI" di Pengaturan).
 grep -q '^\[ai\]' wrangler.toml || printf '\n[ai]\nbinding = "AI"\n' >> wrangler.toml
 "$W" deploy | tee .deploy.log

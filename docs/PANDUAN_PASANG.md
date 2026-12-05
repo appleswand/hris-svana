@@ -103,6 +103,7 @@ Bila ditanya `Ok to proceed?` saat membuat tabel, ketik `y`. Perubahan tabel tid
 
 | Gejala | Yang dilakukan |
 | --- | --- |
+| Galat `limit of 5 cron triggers` (kode 10072) | Muncul di versi lama skrip. Jalankan `git pull`, lalu `bash scripts/pasang.sh` lagi. Versi baru tidak memakai cron. |
 | "Mesin terpasang tetapi belum menjawab" | Tunggu 1 menit, lalu jalankan `bash scripts/pasang.sh` lagi. |
 | "Sistem sudah pernah disiapkan" | Perusahaan sudah dibuat sebelumnya. Masuk dengan akun yang dulu dibuat, atau dengan token Pemilik di Keychain (`hris-svana OWNER_TOKEN`). |
 | Masuk dengan kata sandi gagal, muncul galat **1102** | Paket Workers gratis kehabisan waktu proses. Pilih salah satu: (a) naik ke paket Workers berbayar, atau (b) di folder `backend` jalankan `echo 30000 \| npx wrangler secret put PASSWORD_ITERATIONS`. Sementara itu Anda tetap bisa masuk lewat "Masuk dengan token akses". |

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import worker from '../src/index.ts'
-import { backup, markAbsences, purgeSelfies } from '../src/jobs.ts'
+import { backup, markAbsences, purgeSelfies, runIfDue } from '../src/jobs.ts'
 import { calculatePayslip, dailyTax, overtimeMultiplier, type CalcInput } from '../src/rules/payroll.ts'
 import { addDays, jakartaDate } from '../src/rules/time.ts'
 import { progressOf } from '../src/routes/growth.ts'
@@ -136,6 +136,16 @@ test('alur P0–P2 lewat API', async (t) => {
     assert.equal((await call('GET', '/backups/latest', { token: token.admin })).status, 403)
     const file = await call('GET', '/backups/latest', { token: token.owner })
     assert.equal(file.status, 200)
+  })
+
+  await t.test('tugas harian tanpa cron: sekali per hari, hari kosong disusulkan', async () => {
+    const day = (d: string) => Date.parse(d + 'T03:00:00Z') // 10.00 WIB
+    await env.DB.prepare("INSERT INTO job_runs (day, ran_at) VALUES ('2030-01-01', 'x')").run()
+    const first = await runIfDue(env, day('2030-01-04'))
+    assert.ok(first && 'cadangan' in first)
+    assert.equal(await runIfDue(env, day('2030-01-04')), null) // hari yang sama tidak diulang
+    const alpa = (await env.DB.prepare("SELECT DISTINCT date FROM attendance WHERE flags = 'otomatis' AND date >= '2030-01-01' ORDER BY date").all()).results.map((r) => r.date)
+    assert.deepEqual(alpa, ['2030-01-01', '2030-01-02', '2030-01-03']) // Selasa-Kamis, termasuk dua hari tanpa permintaan
   })
 
   await t.test('rekening diubah: karyawan diberi tahu, payroll memberi peringatan', async () => {

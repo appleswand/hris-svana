@@ -1,6 +1,6 @@
 // Titik masuk Cloudflare Worker: CORS, autentikasi token, pencocokan rute, format error.
 import { passwordPolicy, sha256Hex } from './crypto.ts'
-import { runDaily } from './jobs.ts'
+import { runIfDue } from './jobs.ts'
 import { API_SCOPES } from './developer.ts'
 import { HttpError, first, json, run } from './http.ts'
 import { assistantRoutes } from './routes/assistant.ts'
@@ -120,7 +120,7 @@ async function handle(req: Request, env: Env, wait?: Ctx['wait']): Promise<Respo
 export default {
   // Cron Trigger harian (scripts/pasang.sh menambahkan jadwalnya): alpa otomatis, masa simpan selfie, cadangan database.
   scheduled(_event: unknown, env: Env, exec?: { waitUntil(job: Promise<unknown>): void }) {
-    const job = runDaily(env)
+    const job = runIfDue(env)
     exec?.waitUntil(job)
     return job
   },
@@ -128,6 +128,7 @@ export default {
     if (env.PASSWORD_ITERATIONS) passwordPolicy.iterations = Math.min(100_000, Math.max(10_000, Number(env.PASSWORD_ITERATIONS) || 100_000))
     const headers = cors(env, req)
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers })
+    exec?.waitUntil(runIfDue(env).catch((error) => console.error('tugas harian gagal', error)))
     let response: Response
     try {
       response = await handle(req, env, exec ? (job) => exec.waitUntil(job) : undefined)

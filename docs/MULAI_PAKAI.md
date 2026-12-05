@@ -45,7 +45,7 @@ Bila Anda sendiri yang mengelola HR, buat akun Admin HR untuk diri Anda dengan e
 Buka **Keuangan → Pengaturan → Kebijakan Pemilik**:
 - **Potong gaji untuk alpa dan cuti tanpa upah.** Nyalakan hanya bila aturannya tertulis di Peraturan Perusahaan atau perjanjian kerja.
 - **Wajibkan cek wajah hidup.** Minta persetujuan tertulis karyawan dulu, karena data wajah termasuk data pribadi spesifik.
-- **Unduh cadangan database.** Cadangan dibuat setiap malam. Simpan salinannya di tempat aman.
+- **Unduh cadangan database.** Cadangan dibuat setiap hari. Simpan salinannya di tempat aman.
 - **Jenis organisasi.** Mengubah istilah menu dan modul yang disarankan.
 - **Gunakan AI untuk Vana.** Jawaban AI bisa keliru; Vana selalu menyebut pasal sumbernya. Biaya di atas kuota gratis Cloudflare ditagih ke akun Anda.
 - **Kirim notifikasi lewat WhatsApp.** Perlu token Fonnte yang sudah dipasang (lihat `PANDUAN_PASANG.md`).
