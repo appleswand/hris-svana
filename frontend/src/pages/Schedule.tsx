@@ -145,7 +145,7 @@ function KioskSetup({ location }: { location: WorkLocation }) {
   const link = create.data ? `${window.location.origin}/kiosk?k=${encodeURIComponent(create.data.secret)}&l=${encodeURIComponent(location.id)}` : ''
   return <div className="stack">
     <h3>{translate("Absen QR (kiosk)")}</h3>
-    <p>{translate("Pasang tablet atau HP bekas di kantor. Layarnya menampilkan QR yang berganti tiap 30 detik; karyawan memindainya dengan kamera HP. Orang yang tidak berada di kantor tidak bisa absen, walau memakai fake GPS.")}</p>
+    <p>{translate("Pasang tablet atau HP bekas di kantor. Layarnya menampilkan QR yang berganti tiap 30 detik; karyawan memindainya dengan kamera HP. Absen dari luar kantor jadi jauh lebih sulit, termasuk dengan fake GPS: kode yang difoto lalu dikirim ke orang lain kedaluwarsa dalam 1 menit.")}</p>
     {!link && <button disabled={create.isPending} onClick={() => create.mutate()}>{translate("Buat tautan kiosk untuk lokasi ini")}</button>}
     {create.error && <Failure error={create.error} />}
     {link && <><p className="badge amber">{translate("Tautan ini hanya tampil sekali. Buka di perangkat kiosk, lalu tutup halaman ini.")}</p>

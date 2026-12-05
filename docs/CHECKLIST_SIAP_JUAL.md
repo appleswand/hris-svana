@@ -18,10 +18,16 @@ Status per 5 Desember 2026. Centang bila sudah selesai.
 - [x] KPI otomatis dari laporan harian dan absensi, dengan validasi atasan.
 - [x] Cadangan database harian dan header keamanan.
 - [x] Aplikasi bisa dipasang di Android dan iPhone dari browser (`APLIKASI_HP.md`).
+- [x] Absen QR kiosk dengan kode berganti tiap 30 detik.
+- [x] Modul per jenis organisasi: proyek/program/outlet/kelas, upah variabel, lisensi profesi, kasbon cicilan, simpanan koperasi.
+- [x] Analitik Pemilik; file bank dan jurnal yang formatnya bisa diatur.
+- [x] Push ke HP, WhatsApp lewat Fonnte, dan AI opsional untuk Vana (semua mati sampai dinyalakan).
+- [x] Mode langganan (SaaS) dengan uji coba dan batas paket, mati bawaan.
 
 ## Wajib dikerjakan Pemilik
 
-- [ ] **Jalankan pembaruan mesin** (lihat laporan pagi). Pembaruan ini menambah tabel akun dan login kata sandi.
+- [ ] **Jalankan pembaruan mesin**: `git pull`, lalu `bash scripts/pasang.sh` di folder `backend`. Ketik `y` untuk pembaruan tabel 0005, 0006, dan 0007.
+- [ ] **Coba di HP sungguhan**: kamera dan cek wajah hidup, absen QR, push notifikasi (Android dan iPhone).
 - [ ] **Pilot internal 2–3 bulan** dengan data SVANA sendiri. Minimal satu siklus penuh: absen, cuti, lembur, lalu payroll dikunci dan dibayar.
 - [ ] **Cocokkan payroll** dengan hitungan manual atau konsultan pajak, untuk PPh 21 (TER dan Desember), BPJS, dan lembur.
 - [ ] **Tinjauan ahli hukum** untuk `LISENSI.md` dan semua file di `legal/`.
@@ -33,10 +39,12 @@ Status per 5 Desember 2026. Centang bila sudah selesai.
 
 ## Sebaiknya (meningkatkan nilai jual)
 
-- [ ] Sambungkan webhook `notification.created` ke layanan WhatsApp/email (Fonnte, Zapier, atau n8n) dengan akun Anda sendiri.
+- [ ] Daftar Fonnte dan pasang tokennya, lalu uji kirim WhatsApp ke 1–2 nomor.
+- [ ] Uji Vana + AI dengan Peraturan Perusahaan SVANA sendiri; periksa apakah jawabannya benar.
+- [ ] Bila memilih model langganan: payment gateway (Midtrans/Xendit) atas nama PT, dan perjanjian pemrosesan data dengan pelanggan.
 - [ ] Pemasangan satu perintah untuk Windows, atau layanan pasang dari svana.id.
 - [ ] Demo publik dengan data contoh, agar calon pembeli bisa mencoba tanpa memasang. Tampilan sudah punya mode demo (`VITE_USE_MOCK=true`); tinggal dipasang sebagai Worker terpisah.
 - [ ] Layar yang masih kurang: kelola entitas, katalog kursus, pengaturan Dompet/Nirlaba, dan pesan "hasil survei muncul setelah 3 respons".
 - [ ] Google Play/App Store (`APLIKASI_HP.md`): akun developer atas nama perusahaan.
 - [ ] Verifikasi wajah dari penyedia eKYC (pencocokan identitas), bila pembeli membutuhkan.
-- [ ] Peran khusus, SSO sungguhan, sambungan akuntansi/bank.
+- [ ] Peran khusus, SSO sungguhan, sambungan langsung akuntansi/bank, berkas impor resmi Coretax.
