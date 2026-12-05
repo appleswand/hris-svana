@@ -18,7 +18,21 @@ export const companyRow = (row: Row) => ({
   wallet_enabled: row.wallet_enabled === 1, nonprofit_mode: row.nonprofit_mode === 1, ewa_limit_pct: row.ewa_limit_pct, ewa_fee: row.ewa_fee,
   donation_partners: JSON.parse(String(row.donation_partners ?? '[]')),
   deduct_unpaid: row.deduct_unpaid === 1, face_liveness: row.face_liveness === 1, org_type: row.org_type ?? 'umum', wa_enabled: row.wa_enabled === 1, ai_enabled: row.ai_enabled === 1,
+  bank_format: row.bank_format ? JSON.parse(String(row.bank_format)) : null, journal_accounts: row.journal_accounts ? JSON.parse(String(row.journal_accounts)) : {},
 })
+export const BANK_COLUMNS = ['no', 'nomor_karyawan', 'nama', 'bank', 'rekening', 'jumlah', 'keterangan', 'rekening_sumber', 'tanggal', 'email']
+export const JOURNAL_KEYS = ['gaji', 'reimburse', 'bpjs_tk_beban', 'bpjs_kes_beban', 'pph21', 'bpjs_tk_utang', 'bpjs_kes_utang', 'kasbon', 'potongan_lain', 'utang_gaji']
+/** Format file transfer mengikuti template unggah massal bank: urutan kolom, pemisah, baris judul. */
+export function validBankFormat(value: unknown) {
+  const f = value as Row
+  const columns = Array.isArray(f?.columns) ? f.columns.map(String) : []
+  if (!columns.length || columns.length > 12 || columns.some((c) => !BANK_COLUMNS.includes(c)) || !columns.includes('rekening') || !columns.includes('jumlah')) {
+    fail(422, 'validasi', `Kolom bank: ${BANK_COLUMNS.join(', ')}; wajib ada rekening dan jumlah.`, { bank_format: 'Periksa kolom.' })
+  }
+  const separator = String(f.separator ?? ',')
+  if (![',', ';', '|', 'tab'].includes(separator)) fail(422, 'validasi', 'Pemisah: koma, titik koma, garis tegak, atau tab.', { bank_format: 'Pemisah tidak dikenal.' })
+  return { columns, separator, header: f.header !== false, source_account: String(f.source_account ?? '').replace(/\D/g, '').slice(0, 30) }
+}
 export const ORG_TYPES = ['umum', 'pt_cv', 'koperasi', 'yayasan', 'sekolah', 'klinik', 'kontraktor']
 
 /** Perusahaan baru + data bawaan + akun Pemilik. Dipakai /setup (satu instalasi) dan /signup (mode langganan). */
@@ -113,7 +127,15 @@ export const coreRoutes: Route[] = [
     method: 'PATCH', path: '/company', roles: ADMIN,
     async handler(c) {
       const data = pick(await body(c), ['name', 'payroll_cutoff_day', 'umk', 'jkk_rate', 'late_grace_minutes', 'npwp',
-        'wallet_enabled', 'nonprofit_mode', 'ewa_limit_pct', 'ewa_fee', 'donation_partners', 'deduct_unpaid', 'face_liveness', 'org_type', 'wa_enabled', 'ai_enabled'])
+        'wallet_enabled', 'nonprofit_mode', 'ewa_limit_pct', 'ewa_fee', 'donation_partners', 'deduct_unpaid', 'face_liveness', 'org_type', 'wa_enabled', 'ai_enabled', 'bank_format', 'journal_accounts'])
+      if (data.bank_format !== undefined) data.bank_format = data.bank_format === null ? null : JSON.stringify(validBankFormat(data.bank_format))
+      if (data.journal_accounts !== undefined) {
+        const accounts = data.journal_accounts as Row
+        if (!accounts || typeof accounts !== 'object' || Object.entries(accounts).some(([k, v]) => !JOURNAL_KEYS.includes(k) || typeof v !== 'string' || v.length > 30)) {
+          fail(422, 'validasi', `Kode akun: ${JOURNAL_KEYS.join(', ')} (teks maks. 30).`, { journal_accounts: 'Periksa kode akun.' })
+        }
+        data.journal_accounts = JSON.stringify(accounts)
+      }
       if (data.org_type !== undefined && !ORG_TYPES.includes(String(data.org_type))) fail(422, 'validasi', `Jenis organisasi: ${ORG_TYPES.join(', ')}.`, { org_type: 'Tidak dikenal.' })
       // Potongan hari tanpa upah dan cek wajah mengubah hak karyawan: hanya Pemilik yang memutuskan.
       for (const flag of ['deduct_unpaid', 'face_liveness', 'wa_enabled', 'ai_enabled']) {

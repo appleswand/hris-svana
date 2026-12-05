@@ -90,3 +90,7 @@ CREATE TABLE policy_chunks (
   embedding TEXT                     -- JSON vektor bge-m3 bila AI aktif saat diunggah
 );
 CREATE INDEX policy_chunks_company ON policy_chunks(company_id);
+
+-- Format file transfer sesuai template bank Anda, dan kode akun untuk jurnal payroll.
+ALTER TABLE companies ADD COLUMN bank_format TEXT;      -- JSON { columns, separator, header, source_account }
+ALTER TABLE companies ADD COLUMN journal_accounts TEXT; -- JSON { gaji: '6101', pph21: '2103', ... }

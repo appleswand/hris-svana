@@ -4,7 +4,7 @@ import { emit } from '../developer.ts'
 import { ADMIN, all, body, bool, fail, first, isAdmin, json, list, notFound, query, run, stmt } from '../http.ts'
 import { companyTotal, employeeTotal, type Bpjs } from '../rules/bpjs.ts'
 import { calculatePayslip, type PayItem } from '../rules/payroll.ts'
-import { countWorkdays, eachDate, isPeriod, periodBounds } from '../rules/time.ts'
+import { countWorkdays, eachDate, isPeriod, jakartaDate, periodBounds } from '../rules/time.ts'
 import { notify, now, ownEmployeeId, ruleValue, usersOfEmployees } from '../shared.ts'
 import type { Ctx, Route, Row } from '../types.ts'
 
@@ -137,10 +137,20 @@ async function calculate(c: Ctx, pr: Row) {
   await c.env.DB.batch(statements) // satu transaksi: semua tersimpan atau tidak sama sekali
 }
 
-export const csv = (rows: unknown[][]) => rows.map((r) => r.map((v) => {
+export const csv = (rows: unknown[][], sep = ',') => rows.map((r) => r.map((v) => {
   const text = String(v ?? '')
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
-}).join(',')).join('\r\n')
+  return text.includes(sep) || /["\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}).join(sep)).join('\r\n')
+
+const BANK_LABELS: Record<string, string> = {
+  no: 'No', nomor_karyawan: 'Nomor karyawan', nama: 'Nama', bank: 'Bank', rekening: 'Nomor rekening', jumlah: 'Jumlah',
+  keterangan: 'Keterangan', rekening_sumber: 'Rekening sumber', tanggal: 'Tanggal', email: 'Email',
+}
+const DEFAULT_BANK_FORMAT = { columns: ['no', 'nomor_karyawan', 'nama', 'bank', 'rekening', 'jumlah', 'keterangan'], separator: ',', header: true, source_account: '' }
+const companyJson = async (c: Ctx, column: 'bank_format' | 'journal_accounts') => {
+  const row = await first(c, `SELECT ${column} AS v FROM companies WHERE id = ?`, c.user.company_id)
+  return row?.v ? JSON.parse(String(row.v)) as Row : null
+}
 
 export const payrollRoutes: Route[] = [
   { method: 'GET', path: '/pay-components', roles: ADMIN, handler: async (c) => list(c, (await all(c, 'SELECT * FROM pay_components WHERE company_id = ? ORDER BY system, kind DESC, name', c.user.company_id)).map(componentRow)) },
@@ -261,18 +271,22 @@ export const payrollRoutes: Route[] = [
         }
       }
       const memo = `Payroll ${String(pr.period)}`
-      const rows: unknown[][] = [['Akun', 'Debit', 'Kredit', 'Keterangan'],
-        ['Beban gaji dan upah', sum.gross - sum.reimburse, 0, memo],
-        ['Beban reimbursement karyawan', sum.reimburse, 0, memo],
-        ['Beban BPJS Ketenagakerjaan (perusahaan)', sum.tkCompany, 0, memo],
-        ['Beban BPJS Kesehatan (perusahaan)', sum.kesCompany, 0, memo],
-        ['Utang PPh 21', 0, sum.pph21, memo],
-        ['Utang BPJS Ketenagakerjaan', 0, sum.tkCompany + sum.tkEmployee, memo],
-        ['Utang BPJS Kesehatan', 0, sum.kesCompany + sum.kesEmployee, memo],
-        ['Piutang karyawan (kasbon)', 0, sum.kasbon, memo],
-        ['Potongan lain', 0, sum.other, memo],
-        ['Utang gaji (transfer ke karyawan)', 0, sum.net, memo]]
-      const body = rows.filter((r, i) => i === 0 || Number(r[1]) !== 0 || Number(r[2]) !== 0)
+      const date = periodBounds(String(pr.period)).end
+      const codes = (await companyJson(c, 'journal_accounts')) ?? {}
+      // Kode akun mengikuti bagan akun di software akuntansi Anda (Pengaturan > Format keuangan).
+      const entries: [string, string, number, number][] = [
+        ['gaji', 'Beban gaji dan upah', sum.gross - sum.reimburse, 0],
+        ['reimburse', 'Beban reimbursement karyawan', sum.reimburse, 0],
+        ['bpjs_tk_beban', 'Beban BPJS Ketenagakerjaan (perusahaan)', sum.tkCompany, 0],
+        ['bpjs_kes_beban', 'Beban BPJS Kesehatan (perusahaan)', sum.kesCompany, 0],
+        ['pph21', 'Utang PPh 21', 0, sum.pph21],
+        ['bpjs_tk_utang', 'Utang BPJS Ketenagakerjaan', 0, sum.tkCompany + sum.tkEmployee],
+        ['bpjs_kes_utang', 'Utang BPJS Kesehatan', 0, sum.kesCompany + sum.kesEmployee],
+        ['kasbon', 'Piutang karyawan (kasbon)', 0, sum.kasbon],
+        ['potongan_lain', 'Potongan lain', 0, sum.other],
+        ['utang_gaji', 'Utang gaji (transfer ke karyawan)', 0, sum.net]]
+      const body: unknown[][] = [['Tanggal', 'Kode akun', 'Akun', 'Debit', 'Kredit', 'Keterangan'],
+        ...entries.filter(([, , d, k]) => d !== 0 || k !== 0).map(([key, name, d, k]) => [date, codes[key] ?? '', name, d, k, memo])]
       return new Response('\ufeff' + csv(body), {
         headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="jurnal-payroll-${String(pr.period)}.csv"`, 'Cache-Control': 'no-store' },
       })
@@ -283,14 +297,21 @@ export const payrollRoutes: Route[] = [
     async handler(c) {
       const pr = await loadRun(c, c.params.id)
       if (!['dikunci', 'dibayar'].includes(String(pr.status))) fail(409, 'belum_dikunci', 'Kunci periode sebelum mengunduh berkas.')
-      const rows = await all(c, `SELECT e.employee_no, e.full_name, e.bank_name, e.bank_account_enc, s.net FROM payslips s JOIN employees e ON e.id = s.employee_id
+      const rows = await all(c, `SELECT e.employee_no, e.full_name, e.email, e.bank_name, e.bank_account_enc, s.net FROM payslips s JOIN employees e ON e.id = s.employee_id
         WHERE s.run_id = ? AND s.net > 0 ORDER BY e.full_name`, pr.id)
-      const lines: unknown[][] = [['No', 'Nomor karyawan', 'Nama', 'Bank', 'Nomor rekening', 'Jumlah', 'Keterangan']]
+      const format = { ...DEFAULT_BANK_FORMAT, ...(await companyJson(c, 'bank_format')) } as typeof DEFAULT_BANK_FORMAT
+      const date = jakartaDate()
+      const lines: unknown[][] = format.header ? [format.columns.map((k) => BANK_LABELS[k])] : []
       for (const [i, r] of rows.entries()) {
         const account = r.bank_account_enc ? await decrypt(String(r.bank_account_enc), c.env.DATA_KEY) : ''
-        lines.push([i + 1, r.employee_no, r.full_name, r.bank_name ?? '', account, r.net, `Gaji ${String(pr.period)}`])
+        const value: Record<string, unknown> = {
+          no: i + 1, nomor_karyawan: r.employee_no, nama: r.full_name, bank: r.bank_name ?? '', rekening: account, jumlah: r.net,
+          keterangan: `Gaji ${String(pr.period)}`, rekening_sumber: format.source_account, tanggal: date, email: r.email ?? '',
+        }
+        lines.push(format.columns.map((k) => value[k]))
       }
-      return new Response('﻿' + csv(lines), {
+      const sep = format.separator === 'tab' ? '\t' : format.separator
+      return new Response('﻿' + csv(lines, sep), {
         headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="transfer-bank-${String(pr.period)}.csv"`, 'Cache-Control': 'no-store' },
       })
     },

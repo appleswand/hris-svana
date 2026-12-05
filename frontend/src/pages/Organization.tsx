@@ -3,13 +3,13 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createPosition, createUnit, getContracts, getEmployee, getEmployees, getPositions, getUnits, updateProfilePhoto } from '../api/employees'
-import { downloadBackup, getHolidays, saveCompany, saveOwnerPolicy } from '../api/company'
+import { downloadBackup, getHolidays, saveCompany, saveFinanceFormat, saveOwnerPolicy } from '../api/company'
 import { createLeaveType, getLeaveTypes } from '../api/leave'
 import { useSession } from '../components/session'
 import { Badge, Data, Empty, Failure, Field, Heading, MaskedText, Table, initials } from '../components/ui'
 import { date } from '../format'
 import { MyAccount } from './Accounts'
-import type { OrgType } from '../types'
+import type { BankFormat, OrgType } from '../types'
 import { InstallApp } from '../components/InstallApp'
 
 export function Organization() {
@@ -60,6 +60,7 @@ export function CompanySettings() {
       <div><dt>{translate("Zona waktu")}</dt><dd>{me.company.timezone}</dd></div><div><dt>{translate("Tanggal tutup payroll")}</dt><dd>{me.company.payroll_cutoff_day}</dd></div></dl>
   </section>
     <OwnerPolicy />
+    <FinanceFormat />
     <UnpaidLeave />
     <section className="panel section"><h2>{translate("Kalender libur")}</h2><Field label={translate("Tahun")}><select value={year} onChange={(e) => setYear(e.target.value)}><option>2026</option><option>2027</option></select></Field>
       {import.meta.env.VITE_USE_MOCK !== 'false' && <p>{translate("Contoh kalender untuk demo.")}</p>}
@@ -141,6 +142,45 @@ function StructureForms() {
 }
 
 /** Pilihan yang mengubah hak karyawan, hanya Pemilik: potongan hari tanpa upah, wajib cek wajah; plus unduh cadangan. */
+const BANK_COLUMNS: [string, string][] = [['no', 'No'], ['nomor_karyawan', 'Nomor karyawan'], ['nama', 'Nama'], ['bank', 'Bank'], ['rekening', 'Nomor rekening'],
+  ['jumlah', 'Jumlah'], ['keterangan', 'Keterangan'], ['rekening_sumber', 'Rekening sumber'], ['tanggal', 'Tanggal'], ['email', 'Email']]
+const JOURNAL_ACCOUNTS: [string, string][] = [['gaji', 'Beban gaji dan upah'], ['reimburse', 'Beban reimbursement'], ['bpjs_tk_beban', 'Beban BPJS TK'],
+  ['bpjs_kes_beban', 'Beban BPJS Kesehatan'], ['pph21', 'Utang PPh 21'], ['bpjs_tk_utang', 'Utang BPJS TK'], ['bpjs_kes_utang', 'Utang BPJS Kesehatan'],
+  ['kasbon', 'Piutang kasbon'], ['potongan_lain', 'Potongan lain'], ['utang_gaji', 'Utang gaji']]
+
+/** Format berkas transfer bank dan kode akun jurnal, supaya bisa langsung diunggah ke bank dan software akuntansi. */
+function FinanceFormat() {
+  const me = useSession()
+  const client = useQueryClient()
+  const save = useMutation({ mutationFn: saveFinanceFormat, onSuccess: () => client.invalidateQueries({ queryKey: ['session'] }) })
+  if (me.role !== 'admin_hr' && me.role !== 'owner') return null
+  const bank = me.company.bank_format
+  const codes = me.company.journal_accounts ?? {}
+  return <section className="panel section"><h2>{translate("Format keuangan")}</h2>
+    <p>{translate("Samakan urutan kolom dengan template unggah massal bank Anda. Kode akun mengikuti bagan akun di software akuntansi.")}</p>
+    <form className="form-grid" onSubmit={(e) => {
+      e.preventDefault()
+      const data = new FormData(e.currentTarget)
+      const columns = String(data.get('columns')).split(',').map((c) => c.trim()).filter(Boolean)
+      const journal = Object.fromEntries(JOURNAL_ACCOUNTS.map(([key]) => [key, String(data.get(`akun_${key}`) ?? '').trim()]).filter(([, v]) => v))
+      save.mutate({ bank_format: { columns, separator: String(data.get('separator')) as BankFormat['separator'], header: data.get('header') === 'on', source_account: String(data.get('source_account')) }, journal_accounts: journal })
+    }}>
+      <Field label={translate("Urutan kolom file bank (pisahkan dengan koma)")} field="bank_format" error={save.error}>
+        <input name="columns" defaultValue={(bank?.columns ?? ['no', 'nomor_karyawan', 'nama', 'bank', 'rekening', 'jumlah', 'keterangan']).join(', ')} required /></Field>
+      <p>{translate("Pilihan kolom:")} {BANK_COLUMNS.map(([key, label]) => `${key} (${label})`).join(', ')}</p>
+      <Field label={translate("Pemisah")}><select name="separator" defaultValue={bank?.separator ?? ','}>
+        <option value=",">{translate("Koma (,)")}</option><option value=";">{translate("Titik koma (;)")}</option><option value="|">{translate("Garis tegak (|)")}</option><option value="tab">{translate("Tab")}</option></select></Field>
+      <Field label={translate("Rekening sumber perusahaan")}><input name="source_account" inputMode="numeric" defaultValue={bank?.source_account ?? ''} /></Field>
+      <label className="check"><input type="checkbox" name="header" defaultChecked={bank?.header ?? true} /> {translate("Baris pertama berisi judul kolom")}</label>
+      {JOURNAL_ACCOUNTS.map(([key, label]) => <Field key={key} label={`${translate("Kode akun")}: ${translate(label)}`} field="journal_accounts" error={save.error}>
+        <input name={`akun_${key}`} defaultValue={codes[key] ?? ''} maxLength={30} /></Field>)}
+      {save.error && <Failure error={save.error} />}
+      {save.isSuccess && <p role="status">{translate("Format keuangan tersimpan.")}</p>}
+      <div className="actions"><button className="primary" disabled={save.isPending}>{translate("Simpan format")}</button></div>
+    </form>
+  </section>
+}
+
 function OwnerPolicy() {
   const me = useSession()
   const client = useQueryClient()
