@@ -16,6 +16,7 @@ import { Login } from './pages/Login'
 import './components/InstallApp' // tangkap ajakan pasang aplikasi sejak awal
 import { Accounts, ForcePasswordChange, MyAccountPage } from './pages/Accounts'
 import { logoutSession } from './api/account'
+import { date } from './format'
 const AdminDashboard=lazy(()=>import('./pages/Dashboard').then(m=>({default:m.AdminDashboard})))
 const EmployeeHome=lazy(()=>import('./pages/Dashboard').then(m=>({default:m.EmployeeHome})))
 const Contracts=lazy(()=>import('./pages/People').then(m=>({default:m.Contracts})))
@@ -197,6 +198,7 @@ function Layout({ mobile, logout }: { mobile?: boolean; logout: () => void }) {
     </header>
     <main id="main" className="content">
       {!mobile && <nav className="breadcrumb" aria-label="Breadcrumb"><Link to="/admin">Admin</Link><ChevronRight size={14} /><span aria-current="page">{translate(active?.title ?? 'Ringkasan')}</span></nav>}
+      <PlanNotice />
       <Suspense fallback={<Loading />}><Outlet key={scope+'-'+language} /></Suspense>
     </main>
     {mobile && <nav className="bottom-nav" aria-label={tr("Menu karyawan")}>{(me.role === 'manajer' ? [...appLinks, { path: 'tim', title: 'Tim', icon: Users }] : appLinks).map(({ path, title, icon: Icon }) => <NavLink key={path} end={!path} to={path ? `/app/${path}` : '/app'}><Icon size={21} /><span>{translate(title)}</span></NavLink>)}</nav>}
@@ -220,6 +222,21 @@ function AttendanceSync() {
     return () => window.removeEventListener('online', sync)
   }, [client, me.employee_id, me.role])
   return null
+}
+
+/** Pengingat masa langganan (mode langganan saja). Paket habis: data tetap bisa dilihat, tidak bisa diubah. */
+function PlanNotice() {
+  const { company, role } = useSession()
+  if (!company.plan || company.plan === 'mandiri') return null
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
+  const soon = new Date(Date.now() + 7 * 3600_000 + 7 * 86_400_000).toISOString().slice(0, 10)
+  const ended = company.plan === 'berhenti' || (!!company.plan_until && company.plan_until < today)
+  if (!ended && !(company.plan_until && company.plan_until <= soon)) return null
+  const who = role === 'owner' || role === 'admin_hr' ? tr('Hubungi penyedia untuk memperpanjang.') : tr('Hubungi Admin HR.')
+  return <section className="panel section" role="status">
+    <strong>{ended ? tr('Masa langganan berakhir.') : `${tr(company.plan === 'uji_coba' ? 'Masa uji coba berakhir' : 'Masa langganan berakhir')} ${date(company.plan_until!)}.`}</strong>
+    <p>{ended ? tr('Data tetap bisa dilihat dan diunduh, tetapi tidak bisa diubah.') : ''} {who}</p>
+  </section>
 }
 
 function Session() {

@@ -11,6 +11,7 @@ import { date } from '../format'
 import { MyAccount } from './Accounts'
 import type { BankFormat, OrgType } from '../types'
 import { InstallApp } from '../components/InstallApp'
+import { ORG_LABELS } from '../org'
 
 export function Organization() {
   const units = useQuery({ queryKey: ['units'], queryFn: getUnits })
@@ -226,8 +227,6 @@ function UnpaidLeave() {
   </section>
 }
 
-const ORG_LABELS: Record<OrgType, string> = { umum: 'Umum', pt_cv: 'PT/CV (dagang, jasa, ritel, F&B)', koperasi: 'Koperasi', yayasan: 'Yayasan, perkumpulan, lembaga sosial',
-  sekolah: 'Sekolah atau pesantren', klinik: 'Klinik atau layanan kesehatan', kontraktor: 'Kontraktor atau usaha berbasis proyek' }
 const base = ['Absen QR (Lokasi kerja)', 'Laporan harian dan KPI']
 const ORG_MODULES: Record<OrgType, string[]> = {
   umum: base,

@@ -6,7 +6,8 @@ export type Role = 'karyawan' | 'manajer' | 'admin_hr' | 'owner';
 
 export interface Company { id: ID; name: string; npwp_masked: string; logo_url: string | null; timezone: 'Asia/Jakarta'; payroll_cutoff_day: number;
   deduct_unpaid?: boolean; face_liveness?: boolean; org_type?: OrgType; wa_enabled?: boolean; ai_enabled?: boolean;
-  bank_format?: BankFormat | null; journal_accounts?: Record<string, string>; } // pilihan Pemilik, KONTRAK P0/modul
+  bank_format?: BankFormat | null; journal_accounts?: Record<string, string>;
+  plan?: 'mandiri' | 'uji_coba' | 'aktif' | 'berhenti'; plan_until?: string | null; max_employees?: number | null; } // pilihan Pemilik, KONTRAK P0/modul
 /** Format file transfer gaji sesuai template unggah massal bank. */
 export interface BankFormat { columns: string[]; separator: ',' | ';' | '|' | 'tab'; header: boolean; source_account: string }
 export type OrgType = 'umum' | 'pt_cv' | 'koperasi' | 'yayasan' | 'sekolah' | 'klinik' | 'kontraktor'

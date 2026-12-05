@@ -66,3 +66,11 @@ it('peraturan dan ringkasan laporan versi demo', async () => {
   expect((await p.getPolicy(doc.id)).title).toBe('SOP Absen')
   expect((await p.getReportSummary()).ai).toBe(false)
 })
+
+it('pendaftaran mandiri dan format keuangan versi demo', async () => {
+  const { signupCompany } = await import('./account')
+  expect((await signupCompany({ company_name: 'Koperasi Maju', owner_name: 'Bu Sari', org_type: 'koperasi', owner_login: 'sari@contoh.id', owner_password: 'SandiKuat#2026' })).token).toBe('demo:owner')
+  const { saveFinanceFormat } = await import('./company')
+  const saved = await saveFinanceFormat({ bank_format: { columns: ['rekening', 'nama', 'jumlah'], separator: ';', header: false, source_account: '123' }, journal_accounts: { gaji: '6101' } })
+  expect(saved.journal_accounts?.gaji).toBe('6101')
+})

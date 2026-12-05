@@ -7,6 +7,7 @@ import { parsePtkp } from '../rules/tax.ts'
 import { excelDate, readFirstSheet } from '../rules/xlsx.ts'
 import { employeeScope, loadEmployee, notify, now, signedUrl, storeUpload, usersOfEmployees } from '../shared.ts'
 import type { Ctx, Route, Row } from '../types.ts'
+import { assertSeats } from './saas.ts'
 
 const STATUSES = ['aktif', 'cuti', 'resign', 'phk']
 const TYPES = ['PKWTT', 'PKWT', 'harian', 'magang', 'relawan']
@@ -138,6 +139,7 @@ export const employeeRoutes: Route[] = [
       const data = await body(c)
       const issues = await validate(c, data, false)
       if (Object.keys(issues).length) fail(422, 'validasi', 'Periksa kembali isian karyawan.', issues)
+      await assertSeats(c, 1)
       const { id, statement } = await insertEmployee(c, data)
       await statement.run()
       return json(await employeeRow(c, (await first(c, 'SELECT * FROM employees WHERE id = ?', id))!), 201)
@@ -198,6 +200,7 @@ export const employeeRoutes: Route[] = [
         else statements.push((await insertEmployee(c, data)).statement)
       }
       if (Object.keys(errors).length) fail(422, 'impor_tidak_valid', `${Object.keys(errors).length} baris perlu diperbaiki. Tidak ada data yang disimpan.`, errors)
+      await assertSeats(c, statements.length)
       await c.env.DB.batch(statements)
       return { imported: statements.length }
     },

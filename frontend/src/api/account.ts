@@ -1,4 +1,4 @@
-import type { ID, Role } from '../types'
+import type { ID, OrgType, Role } from '../types'
 import { collectPages, endpoint, request, useMock } from './client'
 import { employees, uuid } from '../mocks/data'
 
@@ -14,6 +14,13 @@ const mockAccounts: Account[] = employees.slice(0, 4).map((employee, index) => (
   must_change_password: 0, has_password: index === 3 ? 1 : 0, last_seen_at: null,
 }))
 const demoPassword = () => 'Demo' + Math.random().toString(36).slice(2, 10)
+
+/** Pendaftaran mandiri (mode langganan). Server menolak bila pendaftaran tidak dibuka. */
+export function signupCompany(body: { company_name: string; owner_name: string; org_type: OrgType; owner_login: string; owner_password: string }) {
+  if (useMock) return Promise.resolve({ token: 'demo:owner' })
+  localStorage.removeItem('hris_token')
+  return request<{ token: string }>('/signup', 'POST', body)
+}
 
 /** Masuk dengan email/nomor WhatsApp + kata sandi. Mengembalikan token sesi. */
 export function loginWithPassword(login: string, password: string) {

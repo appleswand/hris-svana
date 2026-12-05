@@ -94,3 +94,10 @@ CREATE INDEX policy_chunks_company ON policy_chunks(company_id);
 -- Format file transfer sesuai template bank Anda, dan kode akun untuk jurnal payroll.
 ALTER TABLE companies ADD COLUMN bank_format TEXT;      -- JSON { columns, separator, header, source_account }
 ALTER TABLE companies ADD COLUMN journal_accounts TEXT; -- JSON { gaji: '6101', pph21: '2103', ... }
+
+-- Mode langganan (SaaS), mati bawaan. Instalasi sendiri = paket 'mandiri' tanpa batas dan tanpa masa berlaku.
+ALTER TABLE companies ADD COLUMN plan TEXT NOT NULL DEFAULT 'mandiri' CHECK (plan IN ('mandiri', 'uji_coba', 'aktif', 'berhenti'));
+ALTER TABLE companies ADD COLUMN plan_until TEXT;       -- tanggal terakhir boleh mengubah data (YYYY-MM-DD)
+ALTER TABLE companies ADD COLUMN max_employees INTEGER; -- NULL = tanpa batas
+CREATE TABLE signup_attempts (ip TEXT NOT NULL, at TEXT NOT NULL);
+CREATE INDEX idx_signup_attempts ON signup_attempts (ip, at);

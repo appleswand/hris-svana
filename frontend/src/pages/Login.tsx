@@ -5,13 +5,16 @@ import { Button } from '../components/ui/button'
 import { ArrowRight, CalendarDays, Eye, EyeOff, ShieldCheck, Users } from 'lucide-react'
 import { useMock } from '../api/client'
 import { roles } from '../api/session'
-import { loginWithPassword } from '../api/account'
+import { loginWithPassword, signupCompany } from '../api/account'
+import { ORG_LABELS } from '../org'
 import { Failure, Field } from '../components/ui'
-import type { Role } from '../types'
+import type { OrgType, Role } from '../types'
+
+const signupOpen = import.meta.env.VITE_SIGNUP_ENABLED === 'true'
 
 export function Login({ onLogin }: { onLogin: (token: string) => void }) {
   const [language, setLanguage] = useState(() => localStorage.getItem('svana_language') ?? 'id')
-  const [mode, setMode] = useState<'sandi' | 'token'>('sandi')
+  const [mode, setMode] = useState<'sandi' | 'token' | 'daftar'>('sandi')
   const [show, setShow] = useState(false)
   const [role, setRole] = useState<Role>('admin_hr')
   const [login, setLogin] = useState('')
@@ -41,6 +44,7 @@ export function Login({ onLogin }: { onLogin: (token: string) => void }) {
     <section className="login-body"><div className="login-form">
       <img src="/logo.png" width="48" height="48" alt="SVANA" />
       <select aria-label="Bahasa / Language" value={language} onChange={(e) => { localStorage.setItem('svana_language', e.target.value); document.documentElement.lang = e.target.value; setLanguage(e.target.value) }}><option value="id">Bahasa Indonesia</option><option value="en">English</option></select>
+      {mode === 'daftar' ? <SignupForm onLogin={onLogin} back={() => setMode('sandi')} /> : <>
       <h2>{translate('Masuk ke Svana')}</h2>
       <p>{translate(useMock ? 'Pilih peran Anda untuk membuka ruang kerja demo.' : mode === 'sandi' ? 'Masukkan email atau nomor WhatsApp dan kata sandi Anda.' : 'Masukkan token akses organisasi Anda.')}</p>
       <form className="stack" onSubmit={submit}>
@@ -58,7 +62,33 @@ export function Login({ onLogin }: { onLogin: (token: string) => void }) {
         <Button type="submit" disabled={signIn.isPending}>{translate(signIn.isPending ? 'Memeriksa…' : 'Masuk')} <ArrowRight size={18} /></Button>
         {!useMock && <button type="button" className="login-switch" onClick={() => { setMode(mode === 'sandi' ? 'token' : 'sandi'); setSecret(''); signIn.reset() }}>
           {translate(mode === 'sandi' ? 'Masuk dengan token akses' : 'Masuk dengan email atau WhatsApp')}</button>}
-      </form>
+        {!useMock && signupOpen && <button type="button" className="login-switch" onClick={() => setMode('daftar')}>{translate('Belum punya akun? Daftar organisasi baru')}</button>}
+      </form></>}
     </div></section>
   </main>
+}
+
+/** Pendaftaran mandiri: membuat organisasi baru dengan masa uji coba. */
+function SignupForm({ onLogin, back }: { onLogin: (token: string) => void; back: () => void }) {
+  const signup = useMutation({ mutationFn: signupCompany, onSuccess: (data) => onLogin(data.token) })
+  return <>
+    <h2>{translate('Daftar organisasi baru')}</h2>
+    <p>{translate('Anda menjadi Pemilik akun. Masa uji coba dimulai hari ini.')}</p>
+    <form className="stack" onSubmit={(e) => {
+      e.preventDefault()
+      const data = new FormData(e.currentTarget)
+      signup.mutate({ company_name: String(data.get('company_name')).trim(), owner_name: String(data.get('owner_name')).trim(), org_type: String(data.get('org_type')) as OrgType,
+        owner_login: String(data.get('owner_login')).trim(), owner_password: String(data.get('owner_password')) })
+    }}>
+      <Field label="Nama organisasi" field="company_name" error={signup.error}><input name="company_name" required maxLength={120} /></Field>
+      <Field label="Jenis organisasi" field="org_type" error={signup.error}><select name="org_type" defaultValue="umum">
+        {Object.entries(ORG_LABELS).map(([value, label]) => <option key={value} value={value}>{translate(label)}</option>)}</select></Field>
+      <Field label="Nama Anda" field="owner_name" error={signup.error}><input name="owner_name" required autoComplete="name" /></Field>
+      <Field label="Email atau nomor WhatsApp" field="owner_login" error={signup.error}><input name="owner_login" required autoComplete="username" inputMode="email" /></Field>
+      <Field label="Kata sandi (min. 8 karakter)" field="owner_password" error={signup.error}><input name="owner_password" type="password" required minLength={8} autoComplete="new-password" /></Field>
+      {signup.error && <Failure error={signup.error} />}
+      <Button type="submit" disabled={signup.isPending}>{translate(signup.isPending ? 'Membuat akun…' : 'Daftar')} <ArrowRight size={18} /></Button>
+      <button type="button" className="login-switch" onClick={back}>{translate('Sudah punya akun? Masuk')}</button>
+    </form>
+  </>
 }

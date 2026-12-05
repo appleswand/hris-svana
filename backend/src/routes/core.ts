@@ -18,6 +18,7 @@ export const companyRow = (row: Row) => ({
   wallet_enabled: row.wallet_enabled === 1, nonprofit_mode: row.nonprofit_mode === 1, ewa_limit_pct: row.ewa_limit_pct, ewa_fee: row.ewa_fee,
   donation_partners: JSON.parse(String(row.donation_partners ?? '[]')),
   deduct_unpaid: row.deduct_unpaid === 1, face_liveness: row.face_liveness === 1, org_type: row.org_type ?? 'umum', wa_enabled: row.wa_enabled === 1, ai_enabled: row.ai_enabled === 1,
+  plan: row.plan ?? 'mandiri', plan_until: row.plan_until ?? null, max_employees: row.max_employees ?? null,
   bank_format: row.bank_format ? JSON.parse(String(row.bank_format)) : null, journal_accounts: row.journal_accounts ? JSON.parse(String(row.journal_accounts)) : {},
 })
 export const BANK_COLUMNS = ['no', 'nomor_karyawan', 'nama', 'bank', 'rekening', 'jumlah', 'keterangan', 'rekening_sumber', 'tanggal', 'email']
